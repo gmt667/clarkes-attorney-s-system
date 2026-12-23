@@ -56,7 +56,7 @@ const PASSWORD_ONLY = new Set(["/me", "/password", "/logout"]);
 export function guard(req, res, next) {
   if (!["GET", "HEAD"].includes(req.method)) {
     const origin = req.get("origin");
-    if (req.get("x-office") !== "1" || (origin && new URL(origin).host !== req.get("host")))
+    if (req.get("x-office") !== "1" || (origin && new URL(origin).host !== req.host))
       return next(new HttpError(403, "This request did not come from the office system."));
   }
   if (OPEN.has(req.path) || OPEN_PREFIX.some(p => req.path.startsWith(p))) return next();

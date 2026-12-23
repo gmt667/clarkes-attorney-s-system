@@ -458,3 +458,20 @@ test("an uploaded PDF opens in the browser, and a Word upload can be made editab
   assert.match(c2doc.body, /Hello <em>there<\/em>/);
   assert.equal((await s.upload("/documents/upload", { convert: "1" }, { data: Buffer.from("not a zip"), name: "broken.docx" })).status, 400);
 });
+
+test("sign-in works behind a web server on the same machine, and forged sites are still refused", async () => {
+  const saved = config.ALLOWED_HOSTS;
+  config.ALLOWED_HOSTS = ["127.0.0.1", "system.example.com"];
+  try {
+    // What Apache sends on: its own address in Host, the real one in X-Forwarded-Host.
+    const via = (origin) => request(app).post("/api/login").set("Host", "127.0.0.1:3000").set("X-Forwarded-Host", "system.example.com")
+      .set("Origin", origin).set("X-Office", "1").send({ username: U.partner.username, password: PW });
+    assert.equal((await via("https://system.example.com")).status, 200);
+    assert.equal((await via("https://evil.example.net")).status, 403);
+    const direct = await request(app).post("/api/login").set("Host", "127.0.0.1").set("Origin", "http://127.0.0.1")
+      .set("X-Office", "1").send({ username: U.partner.username, password: PW });
+    assert.equal(direct.status, 200);
+    const other = await request(app).get("/api/me").set("Host", "127.0.0.1").set("X-Forwarded-Host", "unknown.example.org");
+    assert.equal(other.status, 400, "addresses not in ALLOWED_HOSTS are refused");
+  } finally { config.ALLOWED_HOSTS = saved; }
+});

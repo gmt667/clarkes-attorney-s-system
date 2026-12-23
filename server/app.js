@@ -20,12 +20,14 @@ const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self
 export function createApp() {
   const app = express();
   app.disable("x-powered-by");
-  if (config.HTTPS) app.set("trust proxy", 1);
+  // Behind a web server (Apache on cPanel, Nginx, Caddy) the real address comes in X-Forwarded-Host and -Proto.
+  // Only a web server on this same machine is believed, unless HTTPS=1 says there is one in front.
+  app.set("trust proxy", config.HTTPS ? 1 : "loopback");
 
   app.use((req, res, next) => {
     const host = (req.hostname || "").toLowerCase();
     if (!config.ALLOWED_HOSTS.includes(host) && !config.ALLOWED_HOSTS.includes("*")) return res.status(400).send("Bad request");
-    if (config.HTTPS && !req.secure) return res.redirect(301, `https://${req.get("host")}${req.originalUrl}`);
+    if (config.HTTPS && !req.secure) return res.redirect(301, `https://${req.host}${req.originalUrl}`);
     res.set({ "Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "same-origin" });
     if (config.HTTPS) res.set("Strict-Transport-Security", "max-age=2592000");
     next();

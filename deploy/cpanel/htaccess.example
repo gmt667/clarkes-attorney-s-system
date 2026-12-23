@@ -1,0 +1,11 @@
+# Put this in the subdomain's folder as .htaccess (for example /home/USER/system.clarkesattorneys.mw/.htaccess).
+# Change 3010 to the PORT in the app's .env. Needs Apache's mod_proxy, mod_rewrite and mod_headers;
+# if the site shows "500 Internal Server Error", ask the host to allow [P] proxy rules in .htaccess.
+RewriteEngine On
+# Always use https once the SSL certificate is in place (cPanel AutoSSL).
+RewriteCond %{HTTPS} !=on
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+# Tell the system the visitor used https.
+RequestHeader set X-Forwarded-Proto "https"
+# Pass everything to the system running on this server.
+RewriteRule ^(.*)$ http://127.0.0.1:3010/$1 [P,L]

@@ -102,6 +102,29 @@ Do not enter real client information until all of these are done:
 - [ ] `npm run build` and `npm run migrate` have been run.
 - [ ] The daily jobs below are scheduled, and a backup has been restored once as a test.
 
+### On a cPanel host (shared hosting)
+
+For hosting with cPanel and no Node app manager, such as `system.clarkesattorneys.mw`:
+
+1. **Node.js 20 or newer** in the account (`node -v`). If there is none, ask the host, or install it in the home folder with nvm.
+2. **Database**: in cPanel → PostgreSQL Databases, make a database and a user, and give the user all rights on it. cPanel adds the account name in front, for example `clarkesa_office`.
+3. **Code**: clone the repository **outside** `public_html` and the subdomain's folder, then `npm ci && npm run build`.
+4. **`.env`** (`npm run setup` makes it with a secret key), then set:
+   ```
+   DATABASE_URL=postgres://clarkesa_office:PASSWORD@localhost:5432/clarkesa_office
+   ALLOWED_HOSTS=system.clarkesattorneys.mw
+   HOST=127.0.0.1
+   PORT=3010
+   HTTPS=1
+   DEBUG=0
+   ```
+   Pick any free port above 1024 for `PORT`. Uploaded files go to `data/documents` in the app's folder, which is not reachable from the web; set `DOCS_DIR` to keep them somewhere else.
+5. `npm run migrate && npm run create-admin`: makes all the tables (from `database/schema.sql`) and the administrator. Do not run `seed:demo` on the real system.
+6. **Web address**: copy [deploy/cpanel/htaccess.example](deploy/cpanel/htaccess.example) to the subdomain's folder as `.htaccess`, with your port. Turn on AutoSSL for the subdomain in cPanel → SSL/TLS Status.
+7. **Keep it running**: in cPanel → Cron Jobs, run [deploy/cpanel/keepalive.sh](deploy/cpanel/keepalive.sh) every 5 minutes. It starts the system whenever it is not answering, including after the server restarts. Its log is `data/office.log`.
+
+If the page loads but signing in redirects in a loop, the host is not passing the https header: set `HTTPS=0` (the address still uses https through Apache) and ask the host to allow `RequestHeader` in .htaccess.
+
 ### Daily jobs
 
 | Job | Command | When |
