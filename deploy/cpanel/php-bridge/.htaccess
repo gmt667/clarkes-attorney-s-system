@@ -1,0 +1,8 @@
+# For hosts that refuse proxy rules: every visit goes to index.php, which passes it to the office system.
+RewriteEngine On
+# Always use https once the SSL certificate is in place (cPanel AutoSSL).
+RewriteCond %{HTTPS} !=on
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+RewriteCond %{ENV:REDIRECT_STATUS} ^$
+RewriteRule ^ index.php [L]
+DirectoryIndex index.php

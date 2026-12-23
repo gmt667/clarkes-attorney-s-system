@@ -123,6 +123,8 @@ For hosting with cPanel and no Node app manager, such as `system.clarkesattorney
 6. **Web address**: copy [deploy/cpanel/htaccess.example](deploy/cpanel/htaccess.example) to the subdomain's folder as `.htaccess`, with your port. Turn on AutoSSL for the subdomain in cPanel → SSL/TLS Status.
 7. **Keep it running**: in cPanel → Cron Jobs, run [deploy/cpanel/keepalive.sh](deploy/cpanel/keepalive.sh) every 5 minutes. It starts the system whenever it is not answering, including after the server restarts. Its log is `data/office.log`.
 
+If the `.htaccess` from step 6 gives "500 Internal Server Error" and the host will not allow proxy rules, use the PHP bridge instead: copy the three files in [deploy/cpanel/php-bridge](deploy/cpanel/php-bridge) (`index.php`, `.htaccess`, `.user.ini`) into the subdomain's folder, and set `$PORT` at the top of `index.php` to your `PORT`. It needs PHP 7.4 or newer with the curl extension (on by default in cPanel). It passes every visit, upload and download to the system; uploads up to 25 MB work with the limits in `.user.ini`.
+
 If the page loads but signing in redirects in a loop, the host is not passing the https header: set `HTTPS=0` (the address still uses https through Apache) and ask the host to allow `RequestHeader` in .htaccess.
 
 ### Daily jobs
