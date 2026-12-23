@@ -324,18 +324,19 @@ test("reminders are sent once, without the client's name", async () => {
 
 test("only the administrator is created; staff need a company email", async () => {
   await q("TRUNCATE users RESTART IDENTITY CASCADE");
-  const { createAdmin, ADMIN } = await import("../scripts/create-admin.js");
+  const { createAdmin } = await import("../scripts/create-admin.js");
   const made = await createAdmin({ quiet: true });
   assert.equal(made.username, "geoffrey");
+  assert.match(made.password, /^\w{4}-\w{4}-\w{4}$/);
   assert.equal(await createAdmin({ quiet: true }), null);
   assert.equal((await one("SELECT COUNT(*) AS n FROM users")).n, 1);
   const a = anon();
-  const r = await a.post("/login", { username: "geoffrey", password: ADMIN.password });
+  const r = await a.post("/login", { username: "geoffrey", password: made.password });
   assert.equal(r.status, 200);
   assert.equal(r.body.user.role, "partner");
   assert.equal(r.body.user.must_change_password, true);
   assert.equal((await a.get("/staff")).status, 403);
-  await a.post("/password", { old_password: ADMIN.password, new_password1: PW, new_password2: PW });
+  await a.post("/password", { old_password: made.password, new_password1: PW, new_password2: PW });
   const base = { first_name: "Alice", username: "alice", role: "secretary", is_active: true, new_password: "temporary-pass-22" };
   assert.match((await a.post("/staff", base)).body.errors.email, /company email/);
   assert.match((await a.post("/staff", { ...base, email: "alice@gmail.com" })).body.errors.email, /ending in @example.com/);

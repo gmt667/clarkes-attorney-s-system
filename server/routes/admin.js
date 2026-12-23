@@ -1,10 +1,9 @@
 // Staff accounts, firm settings and the activity log. Partners only.
-import crypto from "node:crypto";
 import express from "express";
 import { all, one, q, tx, params, paged, log } from "../db.js";
 import { Form, HttpError, Invalid, notFound, toId } from "../check.js";
 import { allow } from "../access.js";
-import { hashPassword, passwordProblems } from "../auth.js";
+import { hashPassword, passwordProblems, tempPassword } from "../auth.js";
 import { config } from "../config.js";
 import { ROLES, label } from "../../shared/choices.js";
 
@@ -42,19 +41,11 @@ r.get("/staff/:id", partner, async (req, res) => {
   res.json({ staff: { ...staffOut(s), can_delete: s.id !== req.user.id && !(await hasWork(s.id)) } });
 });
 
-// Easy to read out or type from a phone: three groups of four, no look-alike letters.
-const PW_CHARS = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-function tempPassword() {
-  const s = Array.from({ length: 12 }, () => PW_CHARS[crypto.randomInt(PW_CHARS.length)]).join("");
-  return `${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8)}`;
-}
-
 /** A new temporary password, shown once. They must choose their own at next sign-in; other sign-ins end. */
 r.post("/staff/:id/password", partner, async (req, res) => {
   const s = await staffById(req.params.id);
   if (s.id === req.user.id) throw new HttpError(400, "Change your own password from Change password in your menu.");
-  let pw;
-  do pw = tempPassword(); while (passwordProblems(pw, s).length);
+  const pw = tempPassword(s);
   await q("UPDATE users SET password = $1, must_change_password = true WHERE id = $2", [await hashPassword(pw), s.id]);
   await q("UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL", [s.id]);
   await q("DELETE FROM login_failures WHERE username = $1", [s.username]); // also lifts a sign-in lock

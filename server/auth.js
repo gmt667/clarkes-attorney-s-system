@@ -2,6 +2,7 @@
 import express from "express";
 import session from "express-session";
 import pgSession from "connect-pg-simple";
+import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { config } from "./config.js";
 import { pool, one, q, log } from "./db.js";
@@ -69,6 +70,17 @@ export function guard(req, res, next) {
 const COMMON = new Set(["password", "password1", "password12", "password123", "password1234", "qwertyuiop", "1234567890",
   "iloveyou12", "welcome123", "letmein123", "administrator", "changeme123", "abcdefghij", "qwerty12345", "football12",
   "monkey1234", "sunshine12", "princess12", "baseball12", "superman12", "passw0rd12", "trustno1234", "malawi2024", "malawi2025", "malawi2026"]);
+
+const PW_CHARS = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/** A random temporary password that is easy to read out or type on a phone: three groups of four, no look-alike letters. */
+export function tempPassword(person = {}) {
+  for (;;) {
+    const s = Array.from({ length: 12 }, () => PW_CHARS[crypto.randomInt(PW_CHARS.length)]).join("");
+    const pw = `${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8)}`;
+    if (!passwordProblems(pw, person).length) return pw;
+  }
+}
 
 /** The same rules as before: 10+ characters, not common, not only digits, not like the person's name. */
 export function passwordProblems(pw, person = {}) {

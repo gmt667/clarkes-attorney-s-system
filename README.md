@@ -36,11 +36,12 @@ Stop with `docker compose down` (add `-v` only if you mean to delete all data). 
 
 `start.bat` (or `npm run create-admin`) creates only the administrator:
 
-| Username | Name | Role | Starting password |
-|---|---|---|---|
-| geoffrey | Geoffrey Mustafa Taumbe (Managing Partner) | Partner / administrator | `Partner@Clarkes2026` |
+| Username | Name | Role |
+|---|---|---|
+| geoffrey | Geoffrey Mustafa Taumbe (Managing Partner) | Partner / administrator |
 
-The administrator must choose their own password at first sign-in. Then they add everyone else:
+It prints a random starting password once: write it down. The administrator must choose their own password at first sign-in.
+If it is lost before then, another partner can use **Reset password** on the Staff page; with no other partner, delete the account in the database and run `npm run create-admin` again. Then they add everyone else:
 
 1. **Staff > New staff account.** Enter the name, role, company email (must end in `@clarkesattorneys.mw`) and mobile phone.
    The temporary username fills in from the email. Type a temporary password or press **Make a temporary password for me**.
