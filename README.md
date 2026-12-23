@@ -104,7 +104,7 @@ Do not enter real client information until all of these are done:
 
 ### On a cPanel host (shared hosting)
 
-For hosting with cPanel and no Node app manager, such as `system.clarkesattorneys.mw`:
+For hosting with cPanel, such as `system.clarkesattorneys.mw`:
 
 1. **Node.js 20 or newer** in the account (`node -v`). If there is none, ask the host, or install it in the home folder with nvm.
 2. **Database**: in cPanel → PostgreSQL Databases, make a database and a user, and give the user all rights on it. cPanel adds the account name in front and will not let the database share the user's name, for example database `clarkesa_officedb` and user `clarkesa_office`.
@@ -120,8 +120,15 @@ For hosting with cPanel and no Node app manager, such as `system.clarkesattorney
    ```
    Pick any free port above 1024 for `PORT`. Uploaded files go to `data/documents` in the app's folder, which is not reachable from the web; set `DOCS_DIR` to keep them somewhere else.
 5. `npm run migrate && npm run create-admin`: makes all the tables (from `database/schema.sql`) and the administrator. Do not run `seed:demo` on the real system.
-6. **Web address**: copy [deploy/cpanel/htaccess.example](deploy/cpanel/htaccess.example) to the subdomain's folder as `.htaccess`, with your port. Turn on AutoSSL for the subdomain in cPanel → SSL/TLS Status.
+6. **Web address**: if cPanel has **Application Manager** (Software section), use it, and skip step 7: see below. Otherwise copy [deploy/cpanel/htaccess.example](deploy/cpanel/htaccess.example) to the subdomain's folder as `.htaccess`, with your port. Turn on AutoSSL for the subdomain in cPanel → SSL/TLS Status.
 7. **Keep it running**: in cPanel → Cron Jobs, run [deploy/cpanel/keepalive.sh](deploy/cpanel/keepalive.sh) every 5 minutes. It starts the system whenever it is not answering, including after the server restarts. Its log is `data/office.log`.
+
+**With Application Manager** (Phusion Passenger). It starts the system, restarts it after a crash or a server restart, and needs no proxy rule or cron job:
+
+- Register the application: name `office`, path the app's folder (for example `clarkes-system`), domain `system.clarkesattorneys.mw`, base URL `/`, environment Production. Passenger starts [app.js](app.js) in that folder. `HOST` and `PORT` in `.env` are then ignored; keep `HTTPS=1`.
+- It needs Node.js 20.19 or newer (22.12 or newer on 22), because Passenger loads `app.js` with `require()`. Application Manager uses cPanel's own Node.js, which can differ from `node -v` in the terminal; check with `ls /opt/cpanel/ | grep nodejs` and `/opt/cpanel/ea-nodejsNN/bin/node -v`. If the app fails with `ERR_REQUIRE_ESM`, that Node.js is too old: ask the host for a newer one.
+- If you set up the `.htaccess` proxy or the cron keep-alive before, remove the cron job and stop the old copy (`pkill -f server/index.js`) first.
+- To restart after changing `.env` or updating: `touch tmp/restart.txt` in the app's folder (make the `tmp` folder once). Errors appear in the Apache error log and on the page itself while the environment is not Production.
 
 If the `.htaccess` from step 6 gives "403 Forbidden" or "500 Internal Server Error" and the host will not allow proxy rules, use the PHP bridge instead: copy the three files in [deploy/cpanel/php-bridge](deploy/cpanel/php-bridge) (`index.php`, `.htaccess`, `.user.ini`) into the subdomain's folder (keep any lines cPanel had put in the old `.htaccess`, such as the PHP version handler, at the end of the new one), and set `$PORT` at the top of `index.php` to your `PORT`. It needs PHP 7.4 or newer with the curl extension (on by default in cPanel). It passes every visit, upload and download to the system; uploads up to 25 MB work with the limits in `.user.ini`.
 
