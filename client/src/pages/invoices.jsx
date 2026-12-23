@@ -1,6 +1,7 @@
+import { useCallback } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { post, put } from "../api.js";
-import { Fields, Head, InvoicesTable, Loaded, Pages, Tabs, fmt, lines, mwk, opts, trimNum, useFirm, useForm, useGo, useLoad, useUser } from "../ui.jsx";
+import { Fields, Head, InvoicesTable, Loaded, Pages, Share, Tabs, fmt, lines, mwk, opts, trimNum, useFirm, useForm, useGo, useLoad, useUser } from "../ui.jsx";
 import { PAY_METHODS } from "../../../shared/choices.js";
 import { localDate } from "../../../shared/time.js";
 
@@ -31,6 +32,7 @@ export function InvoiceDetail() {
 
 function InvoiceView({ inv, reload }) {
   const u = useUser(), firm = useFirm(), go = useGo();
+  const pdfFile = useCallback(() => invoiceFile(inv), [inv.id, inv.status, inv.paid]); // a new PDF when a payment is added
   async function act(action, question) {
     if (!confirm(question)) return;
     try { const r = await post(`/invoices/${inv.id}/${action}`); go(`/invoices/${inv.id}`, r.message || undefined); reload(); }
@@ -42,7 +44,8 @@ function InvoiceView({ inv, reload }) {
         {u.can.managesInvoices && inv.status === "draft" && <>
           <button className="btn" type="button" onClick={() => act("issue", "Issue this invoice? It cannot be edited afterwards.")}>Issue invoice</button>
           <Link className="btn quiet" to={`/invoices/${inv.id}/edit`}>Edit</Link></>}
-        <button className="btn quiet" type="button" onClick={() => window.print()}>Print or save as PDF</button>
+        <a className="btn quiet" href={`/api/invoices/${inv.id}/pdf`} download>Download PDF</a>
+        <button className="btn quiet" type="button" onClick={() => window.print()}>Print</button>
         {u.can.managesInvoices && inv.status !== "void" && !inv.payments.length &&
           <button className="btn quiet danger" type="button" onClick={() => act("void", "Cancel this invoice? This cannot be undone.")}>Cancel invoice</button>}
       </Head>
@@ -74,6 +77,9 @@ function InvoiceView({ inv, reload }) {
         {inv.notes && <p>{lines(inv.notes)}</p>}
         {firm.payment_details && <p><span className="dim">How to pay</span><br />{lines(firm.payment_details)}</p>}
       </article>
+      {inv.status === "issued" && <Share title="Send to the client" subject={`${firm.name}: invoice ${inv.number}`} text={invoiceMessage(inv, firm)}
+        email={inv.client_email} phone={inv.client_phone} file={pdfFile}
+        note="On a phone, Facebook and more sends the PDF itself. Elsewhere, use Download PDF and attach the file to the email or chat." />}
       {inv.status === "issued" && <section className="card noprint"><h2>Payments</h2>
         {inv.payments.length ? <div className="scroll"><table>
           <thead><tr><th>Date</th><th>Method</th><th>Reference</th><th className="n">Amount (MWK)</th></tr></thead>
@@ -162,4 +168,30 @@ function InvoiceFormBody({ id, number, initial, matters }) {
       </form>
     </>
   );
+}
+
+/** The PDF as a file the phone's Share menu can attach. */
+async function invoiceFile(inv) {
+  const res = await fetch(`/api/invoices/${inv.id}/pdf`, { credentials: "same-origin" });
+  if (!res.ok) throw new Error("PDF not available");
+  return new File([await res.blob()], `Invoice ${inv.number.replace(/[^\w.-]+/g, "-")}.pdf`, { type: "application/pdf" });
+}
+
+/** The invoice as a message for email, WhatsApp or SMS. To send the invoice itself, use Print or save as PDF and attach the file. */
+function invoiceMessage(inv, firm) {
+  const paid = Number(inv.paid) > 0;
+  return [
+    `Dear ${inv.client_name},`,
+    "",
+    `Please find our invoice ${inv.number} dated ${fmt(inv.date, "j F Y")} for ${inv.matter_title} (our file ${inv.matter_number}).`,
+    "",
+    `Total: MWK ${mwk(inv.total)}`,
+    ...(paid ? [`Paid: MWK ${mwk(inv.paid)}`, `Balance: MWK ${mwk(inv.balance)}`] : []),
+    `Payment due by: ${fmt(inv.due, "j F Y")}`,
+    ...(firm.payment_details ? ["", "How to pay:", firm.payment_details] : []),
+    "",
+    `For any questions, contact ${[firm.phone, firm.email].filter(Boolean).join(" or ") || "us"}.`,
+    "",
+    firm.name,
+  ].join("\n");
 }

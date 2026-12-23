@@ -242,6 +242,67 @@ test("a changed password signs the person out elsewhere", async () => {
   assert.equal((await s.get("/matters")).status, 401);
 });
 
+test("a partner resets a password: the old one stops working and a temporary one is shown once", async () => {
+  const s = await as("lawyer");
+  const p = await as("partner");
+  const r = await p.post(`/staff/${U.lawyer.id}/password`);
+  assert.equal(r.status, 200);
+  assert.match(r.body.password, /^\w{4}-\w{4}-\w{4}$/);
+  assert.equal((await s.get("/matters")).status, 401);
+  assert.notEqual((await anon().post("/login", { username: "law", password: PW })).status, 200);
+  const n = anon();
+  assert.equal((await n.post("/login", { username: "law", password: r.body.password })).status, 200);
+  assert.equal((await n.get("/matters")).body.must_change_password, true);
+  assert.equal((await p.post(`/staff/${U.partner.id}/password`)).status, 400);
+  assert.equal((await (await as("secretary")).post(`/staff/${U.lawyer.id}/password`)).status, 403);
+});
+
+test("a suspended account is signed out and cannot sign in until reactivated", async () => {
+  const s = await as("lawyer");
+  const p = await as("partner");
+  assert.equal((await p.post(`/staff/${U.lawyer.id}/suspend`)).status, 200);
+  assert.equal((await s.get("/matters")).status, 401);
+  assert.notEqual((await anon().post("/login", { username: "law", password: PW })).status, 200);
+  assert.equal((await p.post(`/staff/${U.lawyer.id}/reactivate`)).status, 200);
+  await as("lawyer");
+  assert.equal((await p.post(`/staff/${U.partner.id}/suspend`)).status, 400);
+});
+
+test("only an account with no work on file can be deleted; the activity log keeps its lines", async () => {
+  const p = await as("partner");
+  assert.equal((await p.get(`/staff/${U.lawyer.id}`)).body.staff.can_delete, false);
+  assert.equal((await p.raw("delete", `/staff/${U.lawyer.id}`)).status, 409);
+  await q("INSERT INTO audit_log (user_id, action) VALUES ($1, 'Changed own password')", [U.secretary.id]);
+  assert.equal((await p.get(`/staff/${U.secretary.id}`)).body.staff.can_delete, true);
+  assert.equal((await (await as("accounts")).raw("delete", `/staff/${U.secretary.id}`)).status, 403);
+  assert.equal((await p.raw("delete", `/staff/${U.secretary.id}`)).status, 200);
+  assert.equal(await one("SELECT 1 FROM users WHERE id = $1", [U.secretary.id]), undefined);
+  assert.ok(await one("SELECT 1 FROM audit_log WHERE user_id IS NULL AND action LIKE '%(by sec, account since deleted)'"));
+  assert.ok(await one("SELECT 1 FROM audit_log WHERE action LIKE 'Deleted staff account sec%'"));
+  assert.equal((await p.raw("delete", `/staff/${U.partner.id}`)).status, 400);
+});
+
+test("an invoice carries the client's phone and email for sending it", async () => {
+  await q("UPDATE clients SET phone = '0999 123 456', email = 'mine@example.org' WHERE id = $1", [c.id]);
+  const i = await invoice("issued");
+  const r = await (await as("accounts")).get(`/invoices/${i.id}`);
+  assert.equal(r.body.invoice.client_phone, "0999 123 456");
+  assert.equal(r.body.invoice.client_email, "mine@example.org");
+});
+
+test("an invoice downloads as a PDF, only for people who can see it", async () => {
+  const i = await invoice("issued");
+  const r = await (await as("accounts")).get(`/invoices/${i.id}/pdf`).buffer(true);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers["content-type"], "application/pdf");
+  assert.match(r.headers["content-disposition"], /^attachment; filename="Invoice INV-2026-\d+\.pdf"$/);
+  assert.equal(r.body.subarray(0, 5).toString(), "%PDF-");
+  await q("UPDATE matters SET lead_id = $1 WHERE id = $2", [U.other.id, m.id]);
+  assert.equal((await (await as("lawyer")).get(`/invoices/${i.id}/pdf`)).status, 404);
+  assert.equal((await (await as("secretary")).get(`/invoices/${i.id}/pdf`)).status, 403);
+  assert.equal((await anon().get(`/invoices/${i.id}/pdf`)).status, 401);
+});
+
 test("a partner cannot lock themselves out", async () => {
   const p = await as("partner");
   const r = await p.put(`/staff/${U.partner.id}`, { first_name: "P", username: "pat", email: "pat@example.com", role: "lawyer", is_active: true });

@@ -1,8 +1,8 @@
 // Partners only: staff accounts, firm settings and the activity log.
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { post, put } from "../api.js";
-import { Fields, Head, Loaded, Pages, fmt, opts, useForm, useGo, useLoad, useSession } from "../ui.jsx";
+import { del, post, put } from "../api.js";
+import { Fields, Head, Loaded, Pages, Share, fmt, opts, useForm, useGo, useLoad, useSession } from "../ui.jsx";
 import { ROLES } from "../../../shared/choices.js";
 
 export function StaffList() {
@@ -15,7 +15,7 @@ export function StaffList() {
           <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Email</th><th>Last sign-in</th><th>Can sign in</th></tr></thead>
           <tbody>{d.staff.map(s => <tr key={s.id}><td><Link to={`/staff/${s.id}`}>{s.name}</Link></td><td>{s.username}</td><td>{s.role_label}</td>
             <td>{s.email || "None, so no reminders"}</td><td>{s.last_login ? fmt(s.last_login, "j M Y, H:i") : "Never"}{s.must_change_password && <span className="dim"> (must choose a password)</span>}</td>
-            <td>{s.is_active ? "Yes" : "No"}</td></tr>)}</tbody>
+            <td>{s.is_active ? "Yes" : <b>Suspended</b>}</td></tr>)}</tbody>
         </table></div></div>
       )}</Loaded>
       <section className="card"><h2>What each role can do</h2><dl className="long">
@@ -86,7 +86,45 @@ function StaffFormBody({ id, initial }) {
         <button type="button" className="btn quiet" onClick={() => form.set("new_password", makePassword())}>Make a temporary password for me</button>
         <div className="acts"><button className="btn" disabled={form.busy}>{id ? "Save" : "Create account"}</button><Link className="btn quiet" to="/staff">Cancel</Link></div>
       </form>
+      {id && <AccountActions s={initial} onPassword={setHandover} />}
     </>
+  );
+}
+
+/** Reset password, suspend or reactivate, delete. Not shown for your own account. */
+function AccountActions({ s, onPassword }) {
+  const go = useGo();
+  const { user } = useSession();
+  const [busy, setBusy] = useState(false);
+  if (s.id === user.id) return null;
+  const name = `${s.first_name} ${s.last_name}`.trim();
+  async function act(question, run) {
+    if (!confirm(question)) return;
+    setBusy(true);
+    try { await run(); } catch (e) { go(`/staff/${s.id}`, e.message, "error"); } finally { setBusy(false); }
+  }
+  const reset = () => act(`Give ${name} a new temporary password? Their present password stops working and they are signed out.`, async () => {
+    const r = await post(`/staff/${s.id}/password`);
+    onPassword({ ...r.staff, new_password: r.password, isNew: false });
+  });
+  const suspend = on => act(on ? `Let ${name} sign in again?` : `Suspend ${name}? They are signed out at once and cannot sign in until reactivated. Their work stays on file.`,
+    async () => go("/staff", (await post(`/staff/${s.id}/${on ? "reactivate" : "suspend"}`)).message));
+  const remove = () => act(`Delete the account of ${name} for good? This cannot be undone.`,
+    async () => go("/staff", (await del(`/staff/${s.id}`)).message));
+  return (
+    <section className="card">
+      <h2>Account</h2>
+      <div className="acts">
+        <button className="btn quiet" type="button" disabled={busy} onClick={reset}>Reset password</button>
+        {s.is_active
+          ? <button className="btn quiet danger" type="button" disabled={busy} onClick={() => suspend(false)}>Suspend</button>
+          : <button className="btn quiet" type="button" disabled={busy} onClick={() => suspend(true)}>Reactivate</button>}
+        {s.can_delete && <button className="btn quiet danger" type="button" disabled={busy} onClick={remove}>Delete account</button>}
+      </div>
+      <p className="dim">Reset password makes a new temporary password to send them; they choose their own when they sign in.
+        {s.can_delete ? " Delete is only for an account with no work on file, such as one made by mistake."
+          : " This account has work on file, so it cannot be deleted: suspend it when someone leaves."}</p>
+    </section>
   );
 }
 
@@ -96,16 +134,16 @@ function Handover({ h }) {
   const address = `${location.origin}/login`;
   const text = `${firm.name}: your office system account\n\nSign in at: ${address}\nTemporary username: ${h.username}\nTemporary password: ${h.new_password}\nRole: ${h.role_label}\n\n`
     + "When you sign in, you will be asked to choose your own username and password.";
-  const [copied, setCopied] = useState(false);
   return (
     <>
       <Head title={h.isNew ? "Account created" : "Password reset"}>
         <button className="btn" type="button" onClick={() => window.print()}>Print</button>
-        <button className="btn quiet" type="button" onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true))}>{copied ? "Copied" : "Copy as text"}</button>
-        <Link className="btn quiet" to="/staff/new" reloadDocument>Add another person</Link>
+        {h.isNew && <Link className="btn quiet" to="/staff/new" reloadDocument>Add another person</Link>}
         <Link className="btn quiet" to="/staff">Back to staff</Link>
       </Head>
-      <p className="msg success noprint">Give these details to {h.first_name} in person or by their company email. The temporary password is not shown again.</p>
+      <p className="msg success noprint">Send these details to {h.first_name} with the buttons below, or print them and hand them over.
+        The temporary password is not shown again, and works only until they choose their own.</p>
+      <Share title={`Send to ${h.first_name}`} subject={`${firm.name}: your office system account`} text={text} email={h.email} phone={h.phone} />
       <article className="card narrow handover">
         <h2>{firm.name}: office system account</h2>
         <dl className="long">

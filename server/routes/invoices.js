@@ -1,4 +1,5 @@
 import express from "express";
+import { invoicePdf } from "../invoice-pdf.js";
 import { all, one, q, tx, params, paged, log, nextNumber } from "../db.js";
 import { Form, HttpError, Invalid, notFound, toId } from "../check.js";
 import { allow, invoiceVis, INVOICE_ROW, invoiceOut, matterOptions } from "../access.js";
@@ -33,17 +34,33 @@ async function getInvoice(u, rawId) {
   const id = toId(rawId);
   if (!id) throw notFound();
   const P = params();
-  const i = await one(`SELECT i.*, m.number AS matter_number, m.title AS matter_title, c.name AS client_name, c.address AS client_address
+  const i = await one(`SELECT i.*, m.number AS matter_number, m.title AS matter_title, c.name AS client_name, c.address AS client_address,
+    c.phone AS client_phone, c.email AS client_email
     FROM invoice_view i JOIN matters m ON m.id = i.matter_id JOIN clients c ON c.id = m.client_id WHERE i.id = ${P(id)} AND ${invoiceVis(u, P)}`, P.values);
   if (!i) throw notFound();
   return invoiceOut(i);
 }
 
-r.get("/:id", see, async (req, res) => {
-  const inv = await getInvoice(req.user, req.params.id);
+/** The invoice with its lines and payments, if this person may see it. */
+async function fullInvoice(u, rawId) {
+  const inv = await getInvoice(u, rawId);
   inv.lines = await all("SELECT *, ROUND(quantity * rate, 2) AS total FROM invoice_lines WHERE invoice_id = $1 ORDER BY id", [inv.id]);
   inv.payments = (await all("SELECT * FROM payments WHERE invoice_id = $1 ORDER BY date, id", [inv.id]))
     .map(p => ({ ...p, method_label: label(PAY_METHODS, p.method) }));
+  return inv;
+}
+
+// The invoice as a PDF file to download, attach to an email or send on WhatsApp.
+r.get("/:id/pdf", see, async (req, res) => {
+  const inv = await fullInvoice(req.user, req.params.id);
+  const pdf = await invoicePdf(inv, await one("SELECT * FROM firm_settings WHERE id = 1"));
+  const name = `Invoice ${inv.number.replace(/[^\w.-]+/g, "-")}.pdf`;
+  res.set({ "Content-Type": "application/pdf", "Content-Disposition": `${req.query.view ? "inline" : "attachment"}; filename="${name}"` });
+  res.send(pdf);
+});
+
+r.get("/:id", see, async (req, res) => {
+  const inv = await fullInvoice(req.user, req.params.id);
   const out = { invoice: inv };
   if (req.query.form && req.user.can.managesInvoices) out.options = { matters: await matterOptions(req.user, { current: inv.matter_id }) };
   res.json(out);

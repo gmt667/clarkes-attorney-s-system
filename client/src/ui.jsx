@@ -197,3 +197,57 @@ export function useForm(initial) {
 
 /** Choices from shared/choices.js as select options. */
 export const opts = choices => choices.map(([v, l]) => [v, l]);
+
+/** A phone number as WhatsApp wants it: country code and digits only. Local Malawi numbers (0999 123 456) get 265. */
+export function intlPhone(phone) {
+  const raw = String(phone || "").trim();
+  let d = raw.replace(/\D/g, "");
+  if (raw.startsWith("+")) return d;
+  if (d.startsWith("00")) return d.slice(2);
+  if (d.startsWith("0") && d.length === 10) return `265${d.slice(1)}`;
+  if (d.length === 9) return `265${d}`;
+  return d;
+}
+
+/**
+ * Opens the person's own email, WhatsApp or SMS app with the message filled in, ready to send.
+ * The system itself sends nothing. "Facebook and more" opens the phone's Share menu (Facebook, Messenger,
+ * Telegram...), with the file attached when one is given; where a computer has no Share menu, it copies the
+ * message and opens Messenger to paste it in.
+ */
+export function Share({ subject, text, email = "", phone = "", title = "Send", file, note }) {
+  const [copied, setCopied] = useState(false);
+  // Phones open the Share menu only straight after a tap, so a file is fetched before the tap.
+  const [ready, setReady] = useState(null);
+  useEffect(() => {
+    if (!file || !navigator.canShare) return;
+    let live = true;
+    file().then(f => { if (live && navigator.canShare({ files: [f] })) setReady(f); }).catch(() => {});
+    return () => { live = false; };
+  }, [file]);
+  const num = intlPhone(phone);
+  const enc = encodeURIComponent;
+  const copy = () => navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 3000); });
+  async function more() {
+    if (navigator.share) {
+      try { await navigator.share(ready ? { title: subject, text, files: [ready] } : { title: subject, text }); } catch { /* closed without sharing */ }
+    } else {
+      await copy();
+      window.open("https://www.messenger.com/", "_blank", "noopener");
+    }
+  }
+  return (
+    <section className="card share noprint">
+      <h2>{title}</h2>
+      <div className="acts">
+        <a className="btn quiet" href={`mailto:${email}?subject=${enc(subject)}&body=${enc(text)}`}>Email</a>
+        <a className="btn quiet" href={`https://wa.me/${num}?text=${enc(text)}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+        <a className="btn quiet" href={`sms:${num ? `+${num}` : ""}?&body=${enc(text)}`}>SMS</a>
+        <button className="btn quiet" type="button" onClick={more}>Facebook and more</button>
+        <button className="btn quiet" type="button" onClick={copy}>{copied ? "Copied" : "Copy the message"}</button>
+      </div>
+      <p className="dim">{[email && `Email goes to ${email}.`, num ? `WhatsApp and SMS go to +${num}.` : "No phone number on file: choose the person in WhatsApp or SMS."].filter(Boolean).join(" ")}
+        {" "}Each button opens the app with the message written; check it and press send there.{note && <> {note}</>}</p>
+    </section>
+  );
+}

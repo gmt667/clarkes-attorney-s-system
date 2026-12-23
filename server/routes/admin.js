@@ -1,7 +1,8 @@
 // Staff accounts, firm settings and the activity log. Partners only.
+import crypto from "node:crypto";
 import express from "express";
-import { all, one, q, params, paged, log } from "../db.js";
-import { Form, Invalid, notFound, toId } from "../check.js";
+import { all, one, q, tx, params, paged, log } from "../db.js";
+import { Form, HttpError, Invalid, notFound, toId } from "../check.js";
 import { allow } from "../access.js";
 import { hashPassword, passwordProblems } from "../auth.js";
 import { config } from "../config.js";
@@ -18,11 +19,76 @@ r.get("/staff", partner, async (req, res) => {
   res.json({ staff: (await all(`${STAFF} ORDER BY is_active DESC, first_name, last_name, username`)).map(staffOut) });
 });
 
-r.get("/staff/:id", partner, async (req, res) => {
-  const id = toId(req.params.id);
+async function staffById(rawId) {
+  const id = toId(rawId);
   const s = id && (await one(`${STAFF} WHERE id = $1`, [id]));
   if (!s) throw notFound();
-  res.json({ staff: staffOut(s) });
+  return s;
+}
+
+/** True if anything on file points at this person (clients, cases, notes, documents, dates, invoices, payments...). */
+async function hasWork(id) {
+  // Read from the database itself, so a table added later is checked too. The log and reset links do not count.
+  const refs = await all(`SELECT c.conrelid::regclass::text AS tbl, quote_ident(a.attname) AS col
+    FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+    WHERE c.contype = 'f' AND c.confrelid = 'users'::regclass
+      AND c.conrelid NOT IN ('audit_log'::regclass, 'password_resets'::regclass)`);
+  for (const { tbl, col } of refs) if (await one(`SELECT 1 FROM ${tbl} WHERE ${col} = $1 LIMIT 1`, [id])) return true;
+  return false;
+}
+
+r.get("/staff/:id", partner, async (req, res) => {
+  const s = await staffById(req.params.id);
+  res.json({ staff: { ...staffOut(s), can_delete: s.id !== req.user.id && !(await hasWork(s.id)) } });
+});
+
+// Easy to read out or type from a phone: three groups of four, no look-alike letters.
+const PW_CHARS = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function tempPassword() {
+  const s = Array.from({ length: 12 }, () => PW_CHARS[crypto.randomInt(PW_CHARS.length)]).join("");
+  return `${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8)}`;
+}
+
+/** A new temporary password, shown once. They must choose their own at next sign-in; other sign-ins end. */
+r.post("/staff/:id/password", partner, async (req, res) => {
+  const s = await staffById(req.params.id);
+  if (s.id === req.user.id) throw new HttpError(400, "Change your own password from Change password in your menu.");
+  let pw;
+  do pw = tempPassword(); while (passwordProblems(pw, s).length);
+  await q("UPDATE users SET password = $1, must_change_password = true WHERE id = $2", [await hashPassword(pw), s.id]);
+  await q("UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL", [s.id]);
+  await q("DELETE FROM login_failures WHERE username = $1", [s.username]); // also lifts a sign-in lock
+  await log(req.user.id, `Reset the password of staff account ${s.username}`);
+  res.json({ staff: staffOut(s), password: pw });
+});
+
+r.post(["/staff/:id/suspend", "/staff/:id/reactivate"], partner, async (req, res) => {
+  const s = await staffById(req.params.id);
+  const on = req.path.endsWith("/reactivate");
+  if (s.id === req.user.id) throw new HttpError(400, "You cannot suspend your own account.");
+  await q("UPDATE users SET is_active = $1 WHERE id = $2", [on, s.id]);
+  await log(req.user.id, `${on ? "Reactivated" : "Suspended"} staff account ${s.username}`);
+  res.json({ message: on ? `${s.name} can sign in again.` : `${s.name} is suspended and signed out. Their work stays on file.` });
+});
+
+/** Only for an account with no work on file, such as one made by mistake. Anyone else is suspended instead. */
+r.delete("/staff/:id", partner, async (req, res) => {
+  const s = await staffById(req.params.id);
+  if (s.id === req.user.id) throw new HttpError(400, "You cannot delete your own account.");
+  const refused = new HttpError(409, `${s.name} has work on file (clients, cases, documents, dates or invoices), so the account cannot be deleted. Suspend it instead.`);
+  if (await hasWork(s.id)) throw refused;
+  try {
+    await tx(async () => {
+      // Their lines in the activity log stay, marked with the deleted username.
+      await q(`UPDATE audit_log SET user_id = NULL, action = left(action || ' (by ' || $2 || ', account since deleted)', 240) WHERE user_id = $1`, [s.id, s.username]);
+      await q("DELETE FROM users WHERE id = $1", [s.id]);
+      await log(req.user.id, `Deleted staff account ${s.username} (${label(ROLES, s.role)})`);
+    });
+  } catch (e) {
+    if (e.code === "23503") throw refused; // work was added a moment ago
+    throw e;
+  }
+  res.json({ message: `The account of ${s.name} is deleted.` });
 });
 
 async function saveStaff(req, existing) {

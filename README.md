@@ -155,7 +155,7 @@ Point the website's "Schedule a Consultation" button to `https://<office address
 ## Not included
 
 - Client trust money. The invoices do not track money held for clients, so keep the firm's present trust account records.
-- Online payment, SMS and WhatsApp messages, and a login for clients.
+- Online payment, and a login for clients. The system sends no SMS, WhatsApp or Facebook messages itself: the Send buttons on invoices and new accounts open the person's own app with the message written, and they press send.
 - Automatic links to the courts. Dates are entered by staff.
 
 ## For developers
