@@ -1,0 +1,48 @@
+// Sends email (SMTP from .env) and SMS (Africa's Talking, if set in .env).
+// Tests replace both with setSenders() so nothing leaves the machine.
+import { config } from "./config.js";
+
+let mailer = null, sms = null;
+
+export const canEmail = () => Boolean(mailer || config.EMAIL_HOST);
+export const canSms = () => Boolean(sms || (config.SMS_API_KEY && config.SMS_USERNAME));
+
+export function setSenders({ email, text } = {}) { mailer = email || null; sms = text || null; }
+
+export async function sendEmail(to, subject, text) {
+  if (!mailer) {
+    if (!config.EMAIL_HOST) throw new Error("No email account is set in .env.");
+    const nodemailer = (await import("nodemailer")).default;
+    const t = nodemailer.createTransport({
+      host: config.EMAIL_HOST, port: config.EMAIL_PORT, secure: config.EMAIL_PORT === 465,
+      auth: config.EMAIL_HOST_USER ? { user: config.EMAIL_HOST_USER, pass: config.EMAIL_HOST_PASSWORD } : undefined,
+    });
+    mailer = { sendMail: m => t.sendMail(m) };
+  }
+  await mailer.sendMail({ from: config.DEFAULT_FROM_EMAIL, to, subject, text });
+}
+
+/** Phone numbers as +265XXXXXXXXX. Local numbers starting 0 are taken as Malawian. */
+export function intlPhone(p) {
+  let d = String(p || "").replace(/[^\d+]/g, "");
+  if (d.startsWith("00")) d = "+" + d.slice(2);
+  if (d.startsWith("0")) d = "+265" + d.slice(1);
+  if (!d.startsWith("+")) d = "+" + d;
+  return d.replace(/(?!^)\+/g, "");
+}
+
+export async function sendSms(to, message) {
+  if (sms) return sms.send(intlPhone(to), message);
+  if (!canSms()) throw new Error("No SMS service is set in .env.");
+  const body = new URLSearchParams({ username: config.SMS_USERNAME, to: intlPhone(to), message });
+  if (config.SMS_SENDER) body.set("from", config.SMS_SENDER);
+  const host = config.SMS_USERNAME === "sandbox" ? "api.sandbox.africastalking.com" : "api.africastalking.com";
+  const r = await fetch(`https://${host}/version1/messaging`, {
+    method: "POST", body,
+    headers: { apiKey: config.SMS_API_KEY, Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+  });
+  if (!r.ok) throw new Error(`SMS service answered ${r.status}`);
+  const data = await r.json().catch(() => ({}));
+  const status = data?.SMSMessageData?.Recipients?.[0]?.status;
+  if (status && status !== "Success") throw new Error(`SMS not sent: ${status}`);
+}

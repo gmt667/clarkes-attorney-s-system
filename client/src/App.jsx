@@ -1,0 +1,140 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router";
+import { api, post } from "./api.js";
+import { Session, Flash, NotFound, useSession } from "./ui.jsx";
+import { Login, Password, Forgot, Reset } from "./pages/auth.jsx";
+import { Dashboard, Search, Conflicts } from "./pages/home.jsx";
+import { ClientList, ClientDetail, ClientForm } from "./pages/clients.jsx";
+import { MatterList, MatterDetail, MatterForm } from "./pages/cases.jsx";
+import { Calendar, EventDetail, EventForm } from "./pages/calendar.jsx";
+import { AppointmentList, AppointmentForm, Book, BookDone } from "./pages/appointments.jsx";
+import { InvoiceList, InvoiceDetail, InvoiceForm } from "./pages/invoices.jsx";
+import { DocList, DocNew, DocUpload, DocView } from "./pages/documents.jsx";
+import { StaffList, StaffForm, FirmForm, Activity } from "./pages/admin.jsx";
+
+export default function App() {
+  const [session, setSession] = useState(null);
+  const reload = useCallback(() => api("/me").then(setSession, () => setSession({ user: null, firm: null })), []);
+  useEffect(() => { reload(); }, [reload]);
+  useEffect(() => { if (session?.firm) document.title = `Office | ${session.firm.name}`; }, [session?.firm]);
+  if (!session) return null;
+  return (
+    <Session.Provider value={{ ...session, reload }}>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="/book" element={<Book />} />
+        <Route path="/forgot" element={<Forgot />} />
+        <Route path="/reset" element={<Reset />} />
+        <Route path="/book/thank-you" element={<BookDone />} />
+        <Route element={<Shell />}>
+          <Route index element={<Dashboard />} />
+          <Route path="password" element={<Password />} />
+          <Route path="search" element={<Search />} />
+          <Route path="conflict-check" element={<Conflicts />} />
+          <Route path="clients" element={<ClientList />} />
+          <Route path="clients/new" element={<ClientForm />} />
+          <Route path="clients/:id" element={<ClientDetail />} />
+          <Route path="clients/:id/edit" element={<ClientForm />} />
+          <Route path="cases" element={<MatterList />} />
+          <Route path="cases/new" element={<MatterForm />} />
+          <Route path="cases/:id" element={<MatterDetail />} />
+          <Route path="cases/:id/edit" element={<MatterForm />} />
+          <Route path="calendar" element={<Calendar />} />
+          <Route path="dates/new" element={<EventForm />} />
+          <Route path="dates/:id" element={<EventDetail />} />
+          <Route path="dates/:id/edit" element={<EventForm />} />
+          <Route path="appointments" element={<AppointmentList />} />
+          <Route path="appointments/new" element={<AppointmentForm />} />
+          <Route path="appointments/:id" element={<AppointmentForm />} />
+          <Route path="invoices" element={<InvoiceList />} />
+          <Route path="invoices/new" element={<InvoiceForm />} />
+          <Route path="invoices/:id" element={<InvoiceDetail />} />
+          <Route path="invoices/:id/edit" element={<InvoiceForm />} />
+          <Route path="documents" element={<DocList />} />
+          <Route path="documents/new" element={<DocNew />} />
+          <Route path="documents/upload" element={<DocUpload />} />
+          <Route path="documents/:id" element={<DocView />} />
+          <Route path="staff" element={<StaffList />} />
+          <Route path="staff/new" element={<StaffForm />} />
+          <Route path="staff/:id" element={<StaffForm />} />
+          <Route path="settings" element={<FirmForm />} />
+          <Route path="activity" element={<Activity />} />
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+    </Session.Provider>
+  );
+}
+
+// Each role has its own menu, grouped by the work that role does.
+const MENUS = {
+  partner: [
+    [null, [["/", "Dashboard"]]],
+    ["Firm", [["/cases", "Cases"], ["/clients", "Clients"], ["/calendar", "Calendar"], ["/appointments", "Appointments"], ["/invoices", "Invoices"], ["/documents", "Documents"], ["/conflict-check", "Conflict check"]]],
+    ["Administration", [["/staff", "Staff"], ["/activity", "Activity log"], ["/settings", "Settings"]]],
+  ],
+  lawyer: [
+    [null, [["/", "Dashboard"]]],
+    ["My work", [["/cases", "My cases"], ["/calendar", "My calendar"], ["/appointments", "My appointments"], ["/documents", "Documents"]]],
+    ["Office", [["/clients", "Clients"], ["/invoices", "Invoices"], ["/conflict-check", "Conflict check"]]],
+  ],
+  secretary: [
+    [null, [["/", "Dashboard"]]],
+    ["Front desk", [["/appointments", "Appointments"], ["/calendar", "Calendar"], ["/clients", "Clients"]]],
+    ["Case files", [["/cases", "Cases"], ["/documents", "Documents"], ["/conflict-check", "Conflict check"]]],
+  ],
+  accounts: [
+    [null, [["/", "Dashboard"]]],
+    ["Billing", [["/invoices", "Invoices"], ["/invoices/new", "New invoice"]]],
+    ["Records", [["/clients", "Clients"], ["/cases", "Cases"], ["/documents", "Documents"]]],
+  ],
+};
+const SECTIONS = { "/cases": /^\/cases/, "/clients": /^\/clients/, "/calendar": /^\/(calendar|dates)/, "/appointments": /^\/appointments/,
+  "/invoices": /^\/invoices(?!\/new)/, "/staff": /^\/staff/, "/documents": /^\/documents/ };
+
+function Shell() {
+  const { user, firm, reload } = useSession();
+  const loc = useLocation();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [loc.pathname]);
+  if (!user) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />;
+  if (user.must_change_password && loc.pathname !== "/password") return <Navigate to="/password" replace />;
+  const current = to => (SECTIONS[to] ? SECTIONS[to].test(loc.pathname) : loc.pathname === to) ? "current" : "";
+  async function signOut() { await post("/logout"); await reload(); navigate("/login"); }
+  return (
+    <>
+      <a className="skip" href="#main">Skip to content</a>
+      <div className="shell">
+        <header className="side">
+          <Link className="brand" to="/"><img src="/logo-full-dark.svg" alt={firm.name} width="200" height="53" /></Link>
+          <button className="menu-btn" type="button" aria-expanded={open} aria-controls="menu" onClick={() => setOpen(!open)}>Menu</button>
+          <div id="menu" className={`menu${open ? " open" : ""}`}>
+            <nav aria-label="Main">
+              {user.must_change_password && <p className="role-note">The menu opens once you have chosen your own password.</p>}
+              {!user.must_change_password && MENUS[user.role].map(([group, items]) => (
+                <div key={group || "top"}>
+                  {group && <div className="group">{group}</div>}
+                  {items.map(([to, text]) => <NavLink key={to} to={to} end className={() => current(to)}>{text}</NavLink>)}
+                </div>
+              ))}
+            </nav>
+            <div className="me"><strong>{user.name}</strong><span>{user.role_label}</span>
+              <Link to="/password">Change password</Link>
+              <button className="link" type="button" onClick={signOut}>Sign out</button></div>
+          </div>
+        </header>
+        <main id="main">
+          {!user.must_change_password && <form className="find" role="search" onSubmit={e => { e.preventDefault(); navigate(`/search?q=${encodeURIComponent(e.target.q.value)}`); }}>
+            <input type="search" name="q" key={params.get("q")} defaultValue={loc.pathname === "/search" ? params.get("q") || "" : ""}
+              aria-label="Search clients, cases and invoices" placeholder="Search clients, cases, invoices" />
+            <button className="btn quiet">Search</button>
+          </form>}
+          <Flash />
+          <Outlet />
+        </main>
+      </div>
+    </>
+  );
+}

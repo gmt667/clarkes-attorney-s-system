@@ -1,0 +1,20 @@
+# Secrets and the firm's data: never in git
+.env
+data/
+backups/
+
+# Installed and built files
+node_modules/
+client/dist/
+
+# The old Django version, kept on this computer only until it is deleted
+office/
+config/
+manage.py
+run.py
+setup_env.py
+requirements.txt
+staticfiles/
+venv/
+__pycache__/
+*.pyc

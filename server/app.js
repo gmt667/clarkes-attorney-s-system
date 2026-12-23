@@ -1,0 +1,66 @@
+import fs from "node:fs";
+import path from "node:path";
+import express from "express";
+import { config, ROOT } from "./config.js";
+import { sessions, loadUser, guard, authRoutes } from "./auth.js";
+import { HttpError } from "./check.js";
+import home from "./routes/home.js";
+import clients from "./routes/clients.js";
+import matters from "./routes/matters.js";
+import docs from "./routes/docs.js";
+import events from "./routes/events.js";
+import appointments, { publicRoutes } from "./routes/appointments.js";
+import invoices from "./routes/invoices.js";
+import admin from "./routes/admin.js";
+import reset from "./routes/reset.js";
+
+// Inline style attributes are allowed for text alignment in letters (the editor sets them); scripts stay locked to this site.
+const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'self'; object-src 'none'";
+
+export function createApp() {
+  const app = express();
+  app.disable("x-powered-by");
+  if (config.HTTPS) app.set("trust proxy", 1);
+
+  app.use((req, res, next) => {
+    const host = (req.hostname || "").toLowerCase();
+    if (!config.ALLOWED_HOSTS.includes(host) && !config.ALLOWED_HOSTS.includes("*")) return res.status(400).send("Bad request");
+    if (config.HTTPS && !req.secure) return res.redirect(301, `https://${req.get("host")}${req.originalUrl}`);
+    res.set({ "Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "same-origin" });
+    if (config.HTTPS) res.set("Strict-Transport-Security", "max-age=2592000");
+    next();
+  });
+
+  const api = express.Router();
+  api.use((req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
+  api.use(express.json({ limit: "6mb" })); // spreadsheets and long letters
+  api.use(sessions(), loadUser, guard);
+  api.use(authRoutes);
+  api.use("/public", publicRoutes, reset);
+  api.use(home);
+  api.use("/clients", clients);
+  api.use("/matters", matters);
+  api.use("/documents", docs);
+  api.use(events);
+  api.use(appointments);
+  api.use("/invoices", invoices);
+  api.use(admin);
+  api.use((req, res, next) => next(new HttpError(404, "Not found.")));
+  api.use((err, req, res, next) => {
+    if (err instanceof HttpError) return res.status(err.status).json({ error: err.message, ...err.extra });
+    if (err.type === "entity.parse.failed") return res.status(400).json({ error: "Bad request." });
+    console.error(err);
+    res.status(500).json({ error: "Something went wrong. Try again, and if it keeps happening tell a partner." });
+  });
+  app.use("/api", api);
+
+  // The React pages, built by `npm run build`.
+  const dist = path.join(ROOT, "client", "dist");
+  app.use(express.static(dist, { index: false, maxAge: "1h" }));
+  app.get("/{*page}", (req, res) => {
+    const index = path.join(dist, "index.html");
+    if (!fs.existsSync(index)) return res.status(503).send("The pages are not built yet. Run: npm run build");
+    res.set("Cache-Control", "no-cache").sendFile(index);
+  });
+  return app;
+}

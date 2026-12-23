@@ -1,0 +1,80 @@
+// Who can see what. Every list and every record is read through these, so a lawyer only ever
+// gets the cases they lead or are on the team for.
+import { all, params } from "./db.js";
+import { denied } from "./check.js";
+import { label, AREAS, MATTER_STATUS, EVENT_KINDS, APPT_STATUS, INVOICE_STATUS } from "../shared/choices.js";
+import { localDate } from "../shared/time.js";
+
+/** Route guard: only staff whose role has this ability (see abilities in shared/choices.js). */
+export const allow = ability => (req, res, next) => (req.user.can[ability] ? next() : next(denied()));
+
+// Each returns an SQL condition. P collects the parameters (see params in db.js).
+export function matterVis(u, a, P) {
+  if (u.can.seesAllMatters) return "TRUE";
+  const id = P(u.id);
+  return `(${a}.lead_id = ${id} OR EXISTS (SELECT 1 FROM matter_team t WHERE t.matter_id = ${a}.id AND t.user_id = ${id}))`;
+}
+export function clientVis(u, a, P) {
+  if (u.can.seesAllMatters) return "TRUE";
+  return `(${a}.created_by = ${P(u.id)} OR EXISTS (SELECT 1 FROM matters vm WHERE vm.client_id = ${a}.id AND ${matterVis(u, "vm", P)}))`;
+}
+/** For events; the query must join matters as `m`. */
+export const eventVis = (u, P) => (u.can.seesCaseWork ? matterVis(u, "m", P) : "FALSE");
+/** For invoices; the query must join matters as `m`. */
+export const invoiceVis = (u, P) => (u.can.seesInvoices ? matterVis(u, "m", P) : "FALSE");
+export function apptVis(u, a, P) {
+  if (["partner", "secretary"].includes(u.role)) return "TRUE";
+  return u.role === "lawyer" ? `${a}.lawyer_id = ${P(u.id)}` : "FALSE";
+}
+
+// Shared row shapes for lists.
+export const MATTER_ROW = `SELECT m.id, m.number, m.title, m.area, m.status, m.client_id, c.name AS client_name, uname(l) AS lead_name
+  FROM matters m JOIN clients c ON c.id = m.client_id JOIN users l ON l.id = m.lead_id`;
+export const INVOICE_ROW = `SELECT i.id, i.number, i.date, i.due, i.status, i.total, i.paid, i.balance, m.title AS matter_title,
+  c.name AS client_name FROM invoice_view i JOIN matters m ON m.id = i.matter_id JOIN clients c ON c.id = m.client_id`;
+export const EVENT_ROW = `SELECT e.*, m.number AS matter_number, m.title AS matter_title, uname(au) AS assigned_name
+  FROM events e JOIN matters m ON m.id = e.matter_id JOIN users au ON au.id = e.assigned_to`;
+
+export const matterOut = m => ({ ...m, area_label: label(AREAS, m.area), status_label: label(MATTER_STATUS, m.status) });
+export const eventOut = e => ({ ...e, kind_label: label(EVENT_KINDS, e.kind), overdue: !e.done && new Date(e.start) < new Date() });
+export const apptOut = a => ({ ...a, area_label: label(AREAS, a.area), status_label: label(APPT_STATUS, a.status) });
+
+/** [css class, label] for an invoice, from its status, balance and due date. */
+export function invoiceState(i, today = localDate()) {
+  if (i.status !== "issued") return [i.status, label(INVOICE_STATUS, i.status)];
+  if (Number(i.balance) <= 0) return ["paid", "Paid"];
+  if (i.due < today) return ["overdue", "Overdue"];
+  return Number(i.paid) ? ["part", "Part paid"] : ["issued", "Unpaid"];
+}
+export const invoiceOut = i => { const [state, state_label] = invoiceState(i); return { ...i, state, state_label }; };
+
+// What forms may offer. Like the old system, a value already saved is always offered too,
+// so editing an old record never loses it.
+const keep = (current, col = "id") => (current ? ` OR ${col} = ${Number(current)}` : "");
+
+export const lawyerOptions = (current, onlyId) =>
+  all(`SELECT id, uname(u) AS name FROM users u WHERE (is_active AND role IN ('lawyer', 'partner')${onlyId ? ` AND id = ${Number(onlyId)}` : ""})${keep(current)}
+       ORDER BY first_name, last_name, username`);
+export const teamOptions = current => {
+  const ids = (current || []).map(Number).filter(Boolean);
+  return all(`SELECT id, uname(u) AS name FROM users u WHERE (is_active AND role IN ('lawyer', 'partner'))${ids.length ? ` OR id IN (${ids.join(",")})` : ""}
+       ORDER BY first_name, last_name, username`);
+};
+export const peopleOptions = current =>
+  all(`SELECT id, uname(u) AS name FROM users u WHERE (is_active AND role <> 'accounts')${keep(current)} ORDER BY first_name, last_name, username`);
+export function clientOptions(u, current) {
+  const P = params();
+  return all(`SELECT c.id, c.name FROM clients c WHERE ${clientVis(u, "c", P)}${keep(current, "c.id")} ORDER BY c.name`, P.values);
+}
+export function matterOptions(u, { current, openOnly = false } = {}) {
+  const P = params();
+  return all(`SELECT m.id, m.number || ' ' || m.title AS name FROM matters m
+    WHERE (${matterVis(u, "m", P)}${openOnly ? " AND m.status <> 'closed'" : ""})${keep(current, "m.id")} ORDER BY m.id DESC`, P.values);
+}
+
+/** Can this person open this case? */
+export async function canSeeMatter(person, matterId) {
+  const P = params();
+  const rows = await all(`SELECT 1 FROM matters m WHERE m.id = ${P(matterId)} AND ${matterVis(person, "m", P)}`, P.values);
+  return rows.length > 0;
+}

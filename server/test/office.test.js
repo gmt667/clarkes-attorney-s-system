@@ -1,0 +1,460 @@
+// The same checks the Django version had, run against a separate test database.
+// It uses TEST_DATABASE_URL, or DATABASE_URL with "_test" added to the database name. That database is wiped.
+import { test, before, after, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+process.env.BCRYPT_ROUNDS = "4";
+process.env.COMPANY_EMAIL_DOMAIN = "example.com";
+process.env.SECRET_KEY ||= "test-secret";
+process.env.DOCS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "office-docs-"));
+const { config } = await import("../config.js");
+const testUrl = process.env.TEST_DATABASE_URL || (() => {
+  const u = new URL(config.DATABASE_URL);
+  u.pathname = `${u.pathname}_test`;
+  return u.toString();
+})();
+config.DATABASE_URL = process.env.DATABASE_URL = testUrl;
+config.ALLOWED_HOSTS = ["127.0.0.1"];
+
+const { migrate } = await import("../scripts/migrate.js");
+const { default: request } = await import("supertest");
+const { createApp } = await import("../app.js");
+const { pool, one, q, nextNumber } = await import("../db.js");
+const { hashPassword } = await import("../auth.js");
+const { sendReminders } = await import("../scripts/send-reminders.js");
+const { localDate, addDays, fromLocal, toLocalInput } = await import("../../shared/time.js");
+
+const PW = "a-long-test-phrase-91";
+let app, U, c, c2, m, m2;
+
+before(async () => {
+  await migrate({ url: testUrl, quiet: true });
+  app = createApp();
+});
+after(async () => { await pool.end(); fs.rmSync(process.env.DOCS_DIR, { recursive: true, force: true }); });
+
+beforeEach(async () => {
+  await q(`TRUNCATE users, clients, matters, matter_team, notes, documents, events, appointments, invoices, invoice_lines,
+    payments, counters, audit_log, login_failures, session RESTART IDENTITY CASCADE`);
+  const hash = await hashPassword(PW);
+  const mk = (username, role) => one("INSERT INTO users (username, first_name, role, email, password) VALUES ($1, $1, $2, $3, $4) RETURNING *",
+    [username, role, `${username}@example.com`, hash]);
+  U = { partner: await mk("pat", "partner"), lawyer: await mk("law", "lawyer"), secretary: await mk("sec", "secretary"), accounts: await mk("acc", "accounts") };
+  U.other = await mk("other", "lawyer");
+  c = await one("INSERT INTO clients (name, created_by) VALUES ('Mine Ltd', $1) RETURNING *", [U.lawyer.id]);
+  c2 = await one("INSERT INTO clients (name, created_by) VALUES ('Hidden Client', $1) RETURNING *", [U.other.id]);
+  m = await one("INSERT INTO matters (number, title, client_id, lead_id) VALUES ('CA/T/1', 'My case', $1, $2) RETURNING *", [c.id, U.lawyer.id]);
+  m2 = await one("INSERT INTO matters (number, title, client_id, lead_id, opposing_party) VALUES ('CA/T/2', 'Secret case', $1, $2, 'Zebra Mining') RETURNING *", [c2.id, U.other.id]);
+});
+
+/** A signed-in browser for this person. */
+async function as(who) {
+  const agent = request.agent(app);
+  const r = await agent.post("/api/login").set("X-Office", "1").set("Host", "127.0.0.1").send({ username: U[who].username, password: PW });
+  assert.equal(r.status, 200, `login ${who}`);
+  return wrap(agent);
+}
+function wrap(agent) {
+  const h = r => r.set("Host", "127.0.0.1");
+  return {
+    get: url => h(agent.get(`/api${url}`)),
+    post: (url, body) => h(agent.post(`/api${url}`)).set("X-Office", "1").send(body),
+    put: (url, body) => h(agent.put(`/api${url}`)).set("X-Office", "1").send(body),
+    raw: (method, url) => h(agent[method](`/api${url}`)).set("X-Office", "1"),
+    upload: (url, fields, file) => { const r = h(agent.post(`/api${url}`)).set("X-Office", "1"); for (const k in fields) r.field(k, fields[k]); return file ? r.attach("file", file.data, file.name) : r; },
+  };
+}
+const anon = () => wrap(request.agent(app));
+const h = (who, method, url) => who.raw(method, url);
+const at = (h, days = 1) => fromLocal(`${addDays(localDate(), days)}T${String(h).padStart(2, "0")}:00`);
+const event = (extra = {}) => one(`INSERT INTO events (matter_id, title, start, assigned_to, kind) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+  [extra.matter || m.id, extra.title || "Hearing", extra.start || at(9), extra.who || U.lawyer.id, extra.kind || "court"]);
+async function invoice(status = "draft") {
+  const i = await one(`INSERT INTO invoices (number, matter_id, due, vat_rate, created_by, status) VALUES ($1, $2, $3, 10, $4, $5) RETURNING *`,
+    [await nextNumber("INV", "2026"), m.id, localDate(), U.accounts.id, status]);
+  await q("INSERT INTO invoice_lines (invoice_id, description, quantity, rate) VALUES ($1, 'Work', 2, 500)", [i.id]);
+  return i;
+}
+
+test("every page needs a sign-in", async () => {
+  const a = anon();
+  for (const url of ["/dashboard", "/clients", "/clients/1", "/matters", "/matters/1", "/documents/1", "/calendar", "/dates/1", "/appointments",
+    "/invoices", "/invoices/1", "/staff", "/firm", "/activity", "/search?q=x", "/conflicts?q=xyz"])
+    assert.equal((await a.get(url)).status, 401, url);
+  assert.equal((await a.post("/clients", { name: "x" })).status, 401);
+  const me = await a.get("/me");
+  assert.equal(me.status, 200);
+  assert.equal(me.body.user, null);
+});
+
+test("changes need the office header", async () => {
+  const agent = request.agent(app);
+  await agent.post("/api/login").set("X-Office", "1").set("Host", "127.0.0.1").send({ username: "law", password: PW });
+  const r = await agent.post("/api/clients").set("Host", "127.0.0.1").send({ name: "Sneaky" });
+  assert.equal(r.status, 403);
+});
+
+test("pages open for each role", async () => {
+  const inv = await invoice("issued"), e = await event();
+  const a = await one("INSERT INTO appointments (name, phone, lawyer_id, start) VALUES ('A', '1', $1, $2) RETURNING id", [U.lawyer.id, at(12)]);
+  const common = ["/dashboard", "/clients", `/clients/${c.id}`, "/matters", `/matters/${m.id}`, "/search?q=mine"];
+  const work = ["/matters/options", "/conflicts?q=zebra", "/calendar", "/calendar?month=2025-02", "/dates/options", `/dates/${e.id}`,
+    "/appointments", "/appointments?show=all", "/appointments/options", `/appointments/${a.id}`];
+  const bills = ["/invoices", "/invoices?show=all", `/invoices/${inv.id}`];
+  const manage = ["/invoices/options"], admin = ["/staff", "/firm", "/activity"];
+  const can = { partner: [...common, ...work, ...bills, ...manage, ...admin], lawyer: [...common, ...work, ...bills],
+    secretary: [...common, ...work], accounts: [...common, ...bills, ...manage] };
+  for (const [role, ok] of Object.entries(can)) {
+    const s = await as(role);
+    for (const url of can.partner) assert.equal((await s.get(url)).status === 200, ok.includes(url), `${role} ${url}`);
+  }
+});
+
+test("each role gets its own Today page", async () => {
+  const keys = { partner: "workload", lawyer: "my_matters", secretary: "week", accounts: "drafts" };
+  for (const [role, key] of Object.entries(keys)) {
+    const d = (await (await as(role)).get("/dashboard")).body;
+    for (const [r2, k2] of Object.entries(keys)) assert.equal(k2 in d, r2 === role, `${role} sees ${k2}`);
+  }
+  const acc = (await (await as("accounts")).get("/dashboard")).body;
+  assert.deepEqual([acc.overdue, acc.coming], [[], []]);
+  assert.equal(acc.requests, undefined);
+});
+
+test("a lawyer cannot reach other lawyers' cases", async () => {
+  const o = await as("other");
+  assert.equal((await o.upload("/documents/upload", { title: "Private", matter_id: m2.id }, { data: Buffer.from("x"), name: "a.pdf" })).status, 201);
+  const d = await one("SELECT id FROM documents");
+  const e = await event({ matter: m2.id, title: "Hush", who: U.other.id });
+  const dl = await o.get(`/documents/${d.id}/file`).buffer(true).parse((res, cb) => { let s = ""; res.on("data", x => (s += x)); res.on("end", () => cb(null, s)); });
+  assert.equal(dl.body, "x");
+  const law = await as("lawyer");
+  for (const url of [`/matters/${m2.id}`, `/documents/${d.id}`, `/documents/${d.id}/file`, `/dates/${e.id}`, `/clients/${c2.id}`]) assert.equal((await law.get(url)).status, 404, url);
+  assert.equal((await law.put(`/matters/${m2.id}`, {})).status, 404);
+  assert.equal((await law.post(`/matters/${m2.id}/notes`, { text: "x" })).status, 404);
+  assert.ok(!JSON.stringify((await law.get("/search?q=secret")).body).includes("CA/T/2"));
+  assert.ok(JSON.stringify((await law.get("/conflicts?q=zebra")).body).includes("CA/T/2"));
+  assert.equal((await (await as("accounts")).get(`/documents/${d.id}`)).status, 404);
+});
+
+test("a bad file is refused", async () => {
+  const s = await as("lawyer");
+  const r = await s.upload("/documents/upload", { title: "V", matter_id: m.id }, { data: Buffer.from("x"), name: "v.exe" });
+  assert.equal(r.status, 400);
+  assert.match(r.body.errors.file, /not accepted/);
+  assert.equal((await one("SELECT COUNT(*) AS n FROM documents")).n, 0);
+});
+
+test("case numbers run in order and a lawyer keeps their own access", async () => {
+  const s = await as("lawyer");
+  const d = { title: "New", client_id: c.id, area: "ip", lead_id: U.lawyer.id, opened: "2026-01-05" };
+  for (let i = 0; i < 2; i++) assert.equal((await s.post("/matters", d)).status, 201);
+  const y = localDate().slice(0, 4);
+  const nums = (await pool.query("SELECT number FROM matters WHERE title = 'New' ORDER BY id")).rows.map(r => r.number);
+  assert.deepEqual(nums, [`CA/${y}/0001`, `CA/${y}/0002`]);
+  const r = await s.post("/matters", { ...d, lead_id: U.other.id });
+  assert.equal(r.status, 400);
+  assert.match(r.body.errors.team, /lose access/);
+});
+
+test("an adjournment makes the next date", async () => {
+  const s = await as("lawyer");
+  const e = await event();
+  const r = await s.post(`/dates/${e.id}/outcome`, { outcome: "Adjourned", next_start: toLocalInput(at(10, 30)) });
+  assert.equal(r.status, 200);
+  assert.equal((await one("SELECT done FROM events WHERE id = $1", [e.id])).done, true);
+  assert.equal(+(await one("SELECT start FROM events WHERE NOT done")).start, +at(10, 30));
+  assert.equal((await s.put(`/dates/${e.id}`, {})).status, 409);
+});
+
+test("double booking is refused", async () => {
+  const s = await as("secretary");
+  await event({ start: at(9) });
+  const d = { name: "V", phone: "1", area: "ip", lawyer_id: U.lawyer.id, minutes: 60, status: "confirmed" };
+  assert.equal((await s.post("/appointments", { ...d, start: toLocalInput(at(14)) })).status, 201);
+  for (const h of [14, 9]) assert.equal((await s.post("/appointments", { ...d, start: toLocalInput(at(h)) })).status, 400, `${h}:00`);
+  assert.equal((await s.post("/appointments", { ...d, start: toLocalInput(at(15)) })).status, 201);
+});
+
+test("public booking", async () => {
+  const a = anon();
+  const d = { name: "Visitor", phone: "099", area: "ip", website: "" };
+  assert.equal((await a.post("/public/book", d)).status, 201);
+  await a.post("/public/book", { ...d, website: "spam" });
+  const rows = (await pool.query("SELECT status FROM appointments")).rows;
+  assert.deepEqual(rows.map(r => r.status), ["requested"]);
+  let r;
+  for (let i = 0; i < 4; i++) r = await a.post("/public/book", d);
+  assert.match(r.body.errors._, /Please call the office/);
+  assert.equal((await one("SELECT COUNT(*) AS n FROM appointments")).n, 3);
+});
+
+test("invoice life", async () => {
+  const s = await as("accounts");
+  const d = { matter_id: m.id, date: "2026-01-01", due: "2026-01-31", vat_rate: "10",
+    lines: [{ description: "A", quantity: "1.5", rate: "1000" }, { description: "B", quantity: "1", rate: "500" }, { description: "", quantity: "1", rate: "" }] };
+  const made = await s.post("/invoices", d);
+  assert.equal(made.status, 201);
+  const u = `/invoices/${made.body.id}`;
+  const view = async () => (await s.get(u)).body.invoice;
+  let i = await view();
+  assert.deepEqual([i.subtotal, i.vat, i.total, i.balance].map(Number), [2000, 200, 2200, 0]);
+  await s.post(`${u}/issue`);
+  i = await view();
+  assert.deepEqual([Number(i.balance), i.state], [2200, "overdue"]);
+  assert.equal((await s.put(u, d)).status, 409);
+  const p = { date: "2026-01-02", method: "cash" };
+  const over = await s.post(`${u}/payments`, { ...p, amount: "2200.01" });
+  assert.match(over.body.errors.amount, /more than the balance/);
+  await s.post(`${u}/payments`, { ...p, amount: "200" });
+  assert.equal((await s.post(`${u}/void`)).status, 409);
+  i = await view();
+  assert.deepEqual([i.status, Number(i.balance)], ["issued", 2000]);
+  await s.post(`${u}/payments`, { ...p, amount: "2000" });
+  assert.equal((await view()).state, "paid");
+  assert.equal((await (await as("lawyer")).post(`${u}/void`)).status, 403);
+});
+
+test("sign-in lock and temporary password", async () => {
+  const a = anon();
+  for (let i = 0; i < 5; i++) await a.post("/login", { username: "law", password: "no" });
+  const locked = await a.post("/login", { username: "law", password: PW });
+  assert.match(locked.body.errors._, /Too many/);
+  const p = await as("partner");
+  const r = await p.post("/staff", { first_name: "N", username: "Newbie", email: "newbie@example.com", role: "secretary", is_active: true, new_password: "temporary-pass-22" });
+  assert.equal(r.status, 201);
+  const n = anon();
+  await n.post("/login", { username: "newbie", password: "temporary-pass-22" });
+  const blocked = await n.get("/matters");
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.body.must_change_password, true);
+  assert.equal((await n.post("/password", { old_password: "temporary-pass-22", new_password1: PW, new_password2: PW })).status, 200);
+  assert.equal((await n.get("/matters")).status, 200);
+});
+
+test("a changed password signs the person out elsewhere", async () => {
+  const s = await as("lawyer");
+  const p = await as("partner");
+  await p.put(`/staff/${U.lawyer.id}`, { first_name: "law", username: "law", email: "law@example.com", role: "lawyer", is_active: true, new_password: "another-phrase-77" });
+  assert.equal((await s.get("/matters")).status, 401);
+});
+
+test("a partner cannot lock themselves out", async () => {
+  const p = await as("partner");
+  const r = await p.put(`/staff/${U.partner.id}`, { first_name: "P", username: "pat", email: "pat@example.com", role: "lawyer", is_active: true });
+  assert.equal(r.status, 400);
+  assert.equal((await one("SELECT role FROM users WHERE id = $1", [U.partner.id])).role, "partner");
+});
+
+test("reminders are sent once, without the client's name", async () => {
+  await event({ start: at(9, 2), title: "H" });
+  await event({ start: at(9, 20), title: "Far" });
+  const sent = [];
+  const transport = { sendMail: async msg => { sent.push(msg); } };
+  const quiet = { log() {}, error() {} };
+  for (let i = 0; i < 2; i++) await sendReminders({ transport, log: quiet });
+  assert.equal(sent.length, 1);
+  assert.ok(!sent[0].text.includes("My case"));
+  assert.ok(sent[0].text.includes("CA/T/1"));
+});
+
+test("only the administrator is created; staff need a company email", async () => {
+  await q("TRUNCATE users RESTART IDENTITY CASCADE");
+  const { createAdmin, ADMIN } = await import("../scripts/create-admin.js");
+  const made = await createAdmin({ quiet: true });
+  assert.equal(made.username, "geoffrey");
+  assert.equal(await createAdmin({ quiet: true }), null);
+  assert.equal((await one("SELECT COUNT(*) AS n FROM users")).n, 1);
+  const a = anon();
+  const r = await a.post("/login", { username: "geoffrey", password: ADMIN.password });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.user.role, "partner");
+  assert.equal(r.body.user.must_change_password, true);
+  assert.equal((await a.get("/staff")).status, 403);
+  await a.post("/password", { old_password: ADMIN.password, new_password1: PW, new_password2: PW });
+  const base = { first_name: "Alice", username: "alice", role: "secretary", is_active: true, new_password: "temporary-pass-22" };
+  assert.match((await a.post("/staff", base)).body.errors.email, /company email/);
+  assert.match((await a.post("/staff", { ...base, email: "alice@gmail.com" })).body.errors.email, /ending in @example.com/);
+  assert.equal((await a.post("/staff", { ...base, email: "Alice@Example.com" })).status, 201);
+  assert.match((await a.post("/staff", { ...base, username: "alice2", email: "alice@example.com" })).body.errors.email, /already uses/);
+  const b = anon();
+  const s = await b.post("/login", { username: "alice", password: "temporary-pass-22" });
+  assert.deepEqual([s.body.user.role, s.body.user.must_change_password], ["secretary", true]);
+  // The username is temporary too: she picks her own along with her password.
+  const pw = { old_password: "temporary-pass-22", new_password1: PW, new_password2: PW };
+  assert.match((await b.post("/password", { ...pw, username: "geoffrey" })).body.errors.username, /taken/);
+  assert.match((await b.post("/password", { ...pw, username: "alice k" })).body.errors.username, /letters/);
+  assert.equal((await b.post("/password", { ...pw, username: "Alice.K" })).status, 200);
+  assert.equal((await b.get("/clients")).status, 200);
+  assert.equal((await anon().post("/login", { username: "alice", password: PW })).status, 400);
+  assert.equal((await anon().post("/login", { username: "alice.k", password: PW })).status, 200);
+  // Once chosen, the username can no longer be changed from the password page.
+  const c2 = await anon();
+  await c2.post("/login", { username: "alice.k", password: PW });
+  await c2.post("/password", { old_password: PW, new_password1: "yet-another-phrase-5", new_password2: "yet-another-phrase-5", username: "other.name" });
+  assert.equal((await one("SELECT username FROM users WHERE email = 'alice@example.com'")).username, "alice.k");
+});
+
+test("forgot password: link by email, code by text, or a partner calls", async () => {
+  const { setSenders } = await import("../notify.js");
+  const mails = [], texts = [];
+  await q("UPDATE users SET phone = '0999 123 456' WHERE username = 'law'");
+  const a = anon();
+  const ask = who => a.post("/public/forgot", { who });
+  // Nothing can be sent: same answer, and the partner's dashboard shows the request.
+  setSenders();
+  const none = await ask("law");
+  assert.deepEqual([none.status, none.body.email, none.body.sms], [200, false, false]);
+  assert.deepEqual((await ask("nobody-here")).body, none.body);
+  const p = await as("partner");
+  assert.deepEqual((await p.get("/dashboard")).body.reset_requests.map(r => r.name), ["law"]);
+  // Email link
+  setSenders({ email: { sendMail: async m => mails.push(m) }, text: { send: async (to, msg) => texts.push({ to, msg }) } });
+  await ask("LAW@example.com");
+  assert.equal(mails.length, 1);
+  const token = /token=([\w-]+)/.exec(mails[0].text)[1];
+  assert.equal((await a.get(`/public/reset/${token}`)).body.username, "law");
+  assert.match((await a.post("/public/reset", { token, new_password1: "short", new_password2: "short" })).body.errors.new_password2, /too short/);
+  assert.equal((await a.post("/public/reset", { token, new_password1: "fresh-new-phrase-1", new_password2: "fresh-new-phrase-1" })).status, 200);
+  assert.equal((await a.post("/public/reset", { token, new_password1: "fresh-new-phrase-2", new_password2: "fresh-new-phrase-2" })).status, 400);
+  assert.equal((await anon().post("/login", { username: "law", password: "fresh-new-phrase-1" })).status, 200);
+  assert.deepEqual((await p.get("/dashboard")).body.reset_requests, []);
+  // Text message code, found by phone number in any format
+  await ask("+265 999 123 456");
+  assert.equal(texts.at(-1).to, "+265999123456");
+  const code = /(\d{6})/.exec(texts.at(-1).msg)[1];
+  const wrong = code === "000000" ? "111111" : "000000";
+  assert.match((await a.post("/public/reset", { who: "0999123456", code: wrong, new_password1: PW, new_password2: PW })).body.errors.code, /not right/);
+  assert.equal((await a.post("/public/reset", { who: "0999123456", code, new_password1: PW, new_password2: PW })).status, 200);
+  assert.equal((await anon().post("/login", { username: "law", password: PW })).status, 200);
+  // Five wrong codes lock that code
+  await ask("law");
+  const c2 = /(\d{6})/.exec(texts.at(-1).msg)[1];
+  for (let i = 0; i < 5; i++) await a.post("/public/reset", { who: "law", code: c2 === "000000" ? "111111" : "000000", new_password1: PW, new_password2: PW });
+  assert.equal((await a.post("/public/reset", { who: "law", code: c2, new_password1: PW, new_password2: PW })).status, 400);
+  // At most three requests an hour for the same name
+  const before = mails.length;
+  for (let i = 0; i < 3; i++) await ask("law");
+  assert.ok(mails.length - before <= 1);
+  setSenders();
+});
+
+// ---- Documents written in the system
+
+const binary = r => r.buffer(true).parse((res, cb) => { const parts = []; res.on("data", x => parts.push(x)); res.on("end", () => cb(null, Buffer.concat(parts))); });
+
+test("letters keep only safe formatting, and go to Word with the letterhead and back", async () => {
+  const s = await as("lawyer");
+  const body = `<p style="text-align:center;color:red">Dear <b>Sir</b></p><script>alert(1)</script><img src=x onerror="alert(2)"><ol><li>First</li><li>Second</li></ol>`;
+  const made = await s.post("/documents", { kind: "letter", title: "Demand letter", matter_id: m.id, body });
+  assert.equal(made.status, 201);
+  const d = (await s.get(`/documents/${made.body.id}`)).body;
+  assert.equal(d.kind, "letter");
+  assert.ok(d.body.includes('<p style="text-align:center">Dear <b>Sir</b></p>'), d.body);
+  assert.ok(!/script|onerror|img|color/.test(d.body), d.body);
+
+  const word = await binary(s.get(`/documents/${d.id}/export/docx`));
+  assert.equal(word.status, 200);
+  assert.match(word.headers["content-type"], /wordprocessingml/);
+  assert.match(word.headers["content-disposition"], /Demand letter\.docx/);
+  assert.equal(word.body.subarray(0, 2).toString(), "PK");
+  assert.ok(word.body.includes("word/header1.xml") && word.body.includes("word/media/"), "letterhead with pictures");
+
+  const back = await s.upload("/documents/upload", { title: "Back again", convert: "1" }, { data: word.body, name: "Demand letter.docx" });
+  assert.equal(back.status, 201);
+  const again = (await s.get(`/documents/${back.body.id}`)).body;
+  assert.equal(again.kind, "letter");
+  assert.match(again.body, /Dear <strong>Sir<\/strong>/);
+  assert.match(again.body, /<li>First<\/li>/);
+  assert.equal(again.has_file, true, "the original file is kept");
+  assert.equal(again.matter_id, null);
+});
+
+test("spreadsheets work out formulas and go to Excel and CSV and back", async () => {
+  const ExcelJS = (await import("exceljs")).default;
+  const s = await as("accounts");
+  const cells = [["Item", "Fee"], ["Drafting", "1,000"], ["Filing", "250"], ["Total", "=SUM(B2:B3)"], ["VAT", "=B4*16.5%"]];
+  const made = await s.post("/documents", { kind: "sheet", title: "Fees: 2026", sheet: { header: true, cells } });
+  assert.equal(made.status, 201);
+  const id = made.body.id;
+
+  const xl = await binary(s.get(`/documents/${id}/export/xlsx`));
+  assert.equal(xl.status, 200);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(xl.body);
+  const ws = wb.worksheets[0];
+  assert.equal(ws.name, "Fees  2026");
+  assert.equal(ws.getImages().length, 2, "both logos");
+  assert.equal(ws.getCell("C1").value, "CLARKES ATTORNEYS");
+  assert.deepEqual(ws.getCell("B10").value, { formula: "SUM(B8:B9)", result: 1250 });
+  assert.equal(ws.getCell("B11").value.result, 206.25);
+  assert.equal(ws.getCell("B8").value, 1000);
+
+  const back = await s.upload("/documents/upload", { convert: "on" }, { data: xl.body, name: "fees.xlsx" });
+  assert.equal(back.status, 201);
+  const again = (await s.get(`/documents/${back.body.id}`)).body;
+  assert.equal(again.title, "fees");
+  assert.deepEqual(again.sheet.cells.map(r => r.slice(0, 2)), [["Item", "Fee"], ["Drafting", "1000"], ["Filing", "250"], ["Total", "=SUM(B2:B3)"], ["VAT", "=B4*16.5%"]]);
+
+  const csv = await s.get(`/documents/${id}/export/csv`);
+  assert.match(csv.text, /Total,1250\r\nVAT,206.25/);
+  const fromCsv = await s.upload("/documents/upload", { convert: "1" }, { data: Buffer.from('a;b\n"x;y";2\n'), name: "list.csv" });
+  assert.deepEqual((await s.get(`/documents/${fromCsv.body.id}`)).body.sheet.cells, [["a", "b"], ["x;y", "2"]]);
+
+  // Two people saving at once: the second is told, and nothing is lost silently.
+  const first = await s.put(`/documents/${id}`, { revision: 1, sheet: { cells: [["changed"]] } });
+  assert.equal(first.status, 200);
+  const second = await s.put(`/documents/${id}`, { revision: 1, sheet: { cells: [["mine"]] } });
+  assert.equal(second.status, 409);
+  assert.deepEqual((await s.get(`/documents/${id}`)).body.sheet.cells, [["changed"]]);
+});
+
+test("documents follow the case's access; firm documents are open to all staff", async () => {
+  const o = await as("other"), law = await as("lawyer"), acc = await as("accounts"), pat = await as("partner");
+  const secret = (await o.post("/documents", { kind: "letter", title: "Secret letter", matter_id: m2.id, body: "<p>x</p>" })).body.id;
+  const firm = (await o.post("/documents", { kind: "letter", title: "Office notice", body: "<p>All staff</p>" })).body.id;
+  for (const url of [`/documents/${secret}`, `/documents/${secret}/export/docx`]) assert.equal((await law.get(url)).status, 404, url);
+  assert.equal((await law.put(`/documents/${secret}`, { revision: 1, body: "<p>y</p>" })).status, 404);
+  assert.equal((await law.post("/documents", { kind: "letter", title: "Sneak", matter_id: m2.id })).status, 400);
+  assert.equal((await acc.post("/documents", { kind: "letter", title: "Fee note", matter_id: m.id })).status, 400);
+  assert.equal((await acc.get(`/documents/${secret}`)).status, 404);
+  assert.equal((await acc.get(`/documents/${firm}`)).status, 200);
+  const titles = who => who.get("/documents").then(r => r.body.rows.map(d => d.title));
+  assert.deepEqual(await titles(law), ["Office notice"]);
+  assert.deepEqual((await titles(pat)).sort(), ["Office notice", "Secret letter"]);
+  assert.equal((await law.get(`/matters/${m2.id}`)).status, 404);
+  assert.deepEqual((await pat.get(`/matters/${m2.id}`)).body.documents.map(d => d.title), ["Secret letter"]);
+
+  assert.equal((await law.put(`/documents/${firm}`, { revision: 1, body: "<p>Edited by law</p>" })).status, 200);
+  assert.equal((await h(law, "delete", `/documents/${firm}`)).status, 403);
+  assert.equal((await h(pat, "delete", `/documents/${firm}`)).status, 200);
+  assert.equal((await o.get(`/documents/${firm}`)).status, 404);
+  assert.match((await one("SELECT action FROM audit_log ORDER BY id DESC LIMIT 1")).action, /Deleted 'Office notice' \(firm document\)/);
+});
+
+test("an uploaded PDF opens in the browser, and a Word upload can be made editable later", async () => {
+  const s = await as("secretary");
+  const pdf = await s.upload("/documents/upload", { title: "Judgment", matter_id: m.id }, { data: Buffer.from("%PDF-1.4 test"), name: "judgment.pdf" });
+  assert.equal(pdf.status, 201);
+  const d = (await s.get(`/documents/${pdf.body.id}`)).body;
+  assert.deepEqual([d.kind, d.opens_inline, d.can_convert, d.file_path], ["file", true, false, undefined]);
+  const open = await binary(s.get(`/documents/${d.id}/file?inline=1`));
+  assert.equal(open.headers["content-type"], "application/pdf");
+  assert.match(open.headers["content-disposition"], /^inline/);
+  assert.equal(open.body.toString(), "%PDF-1.4 test");
+
+  const made = (await s.post("/documents", { kind: "letter", title: "Draft", body: "<p>Hello <i>there</i></p>" })).body.id;
+  const word = (await binary(s.get(`/documents/${made}/export/docx`))).body;
+  const kept = (await s.upload("/documents/upload", { title: "As sent" }, { data: word, name: "sent.docx" })).body.id;
+  const k = (await s.get(`/documents/${kept}`)).body;
+  assert.deepEqual([k.kind, k.can_convert], ["file", true]);
+  const copy = await s.post(`/documents/${kept}/convert`, {});
+  assert.equal(copy.status, 201);
+  const c2doc = (await s.get(`/documents/${copy.body.id}`)).body;
+  assert.equal(c2doc.title, "As sent (editable)");
+  assert.match(c2doc.body, /Hello <em>there<\/em>/);
+  assert.equal((await s.upload("/documents/upload", { convert: "1" }, { data: Buffer.from("not a zip"), name: "broken.docx" })).status, 400);
+});

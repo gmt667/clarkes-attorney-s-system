@@ -1,0 +1,228 @@
+-- Database tables. Safe to run again: it only adds what is missing.
+
+CREATE TABLE IF NOT EXISTS users (
+  id serial PRIMARY KEY,
+  username varchar(150) NOT NULL UNIQUE,
+  password text NOT NULL,
+  first_name varchar(150) NOT NULL DEFAULT '',
+  last_name varchar(150) NOT NULL DEFAULT '',
+  email varchar(254) NOT NULL DEFAULT '',
+  phone varchar(30) NOT NULL DEFAULT '',
+  role varchar(12) NOT NULL DEFAULT 'lawyer' CHECK (role IN ('partner', 'lawyer', 'secretary', 'accounts')),
+  is_active boolean NOT NULL DEFAULT true,
+  must_change_password boolean NOT NULL DEFAULT false,
+  last_login timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- A person's name as shown on pages: full name, or username if there is none.
+CREATE OR REPLACE FUNCTION uname(u users) RETURNS text LANGUAGE sql STABLE AS
+$$ SELECT COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), u.username) $$;
+
+CREATE TABLE IF NOT EXISTS firm_settings (
+  id int PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  name varchar(120) NOT NULL DEFAULT 'Clarkes Attorneys',
+  address text NOT NULL DEFAULT E'Kamuzu Processing Road, SS Rent a Car Building\nSecond Floor, Office 15\nP.O. Box X273, Lilongwe',
+  phone varchar(80) NOT NULL DEFAULT '+265 881 618 041 / +265 999 515 212',
+  email varchar(254) NOT NULL DEFAULT 'info@clarkesattorneys.mw',
+  tax_number varchar(40) NOT NULL DEFAULT '',
+  vat_rate numeric(5, 2) NOT NULL DEFAULT 0 CHECK (vat_rate BETWEEN 0 AND 100),
+  payment_details text NOT NULL DEFAULT '',
+  invoice_days smallint NOT NULL DEFAULT 30 CHECK (invoice_days >= 0),
+  booking_open boolean NOT NULL DEFAULT true
+);
+INSERT INTO firm_settings (id) VALUES (1) ON CONFLICT DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS clients (
+  id serial PRIMARY KEY,
+  kind varchar(8) NOT NULL DEFAULT 'person',
+  name varchar(160) NOT NULL,
+  contact_person varchar(120) NOT NULL DEFAULT '',
+  phone varchar(40) NOT NULL DEFAULT '',
+  email varchar(254) NOT NULL DEFAULT '',
+  address text NOT NULL DEFAULT '',
+  id_number varchar(60) NOT NULL DEFAULT '',
+  notes text NOT NULL DEFAULT '',
+  created_by int NOT NULL REFERENCES users,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS matters (
+  id serial PRIMARY KEY,
+  number varchar(20) NOT NULL UNIQUE,
+  title varchar(200) NOT NULL,
+  client_id int NOT NULL REFERENCES clients,
+  area varchar(12) NOT NULL DEFAULT 'litigation',
+  status varchar(8) NOT NULL DEFAULT 'open',
+  lead_id int NOT NULL REFERENCES users,
+  opposing_party varchar(200) NOT NULL DEFAULT '',
+  opposing_counsel varchar(200) NOT NULL DEFAULT '',
+  court varchar(160) NOT NULL DEFAULT '',
+  court_number varchar(80) NOT NULL DEFAULT '',
+  description text NOT NULL DEFAULT '',
+  opened date NOT NULL DEFAULT CURRENT_DATE,
+  closed date
+);
+CREATE INDEX IF NOT EXISTS matters_client ON matters (client_id);
+CREATE INDEX IF NOT EXISTS matters_lead ON matters (lead_id);
+
+CREATE TABLE IF NOT EXISTS matter_team (
+  matter_id int NOT NULL REFERENCES matters,
+  user_id int NOT NULL REFERENCES users,
+  PRIMARY KEY (matter_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS matter_team_user ON matter_team (user_id);
+
+CREATE TABLE IF NOT EXISTS notes (
+  id serial PRIMARY KEY,
+  matter_id int NOT NULL REFERENCES matters,
+  text text NOT NULL,
+  author_id int NOT NULL REFERENCES users,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS notes_matter ON notes (matter_id);
+
+CREATE TABLE IF NOT EXISTS documents (
+  id serial PRIMARY KEY,
+  matter_id int NOT NULL REFERENCES matters,
+  title varchar(160) NOT NULL,
+  file_path varchar(255) NOT NULL,
+  original_name varchar(255) NOT NULL,
+  uploaded_by int NOT NULL REFERENCES users,
+  uploaded_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS documents_matter ON documents (matter_id);
+
+CREATE TABLE IF NOT EXISTS events (
+  id serial PRIMARY KEY,
+  matter_id int NOT NULL REFERENCES matters,
+  kind varchar(8) NOT NULL DEFAULT 'court',
+  title varchar(160) NOT NULL,
+  start timestamptz NOT NULL,
+  place varchar(160) NOT NULL DEFAULT '',
+  assigned_to int NOT NULL REFERENCES users,
+  remind_days smallint NOT NULL DEFAULT 3 CHECK (remind_days BETWEEN 0 AND 60),
+  reminded_at timestamptz,
+  done boolean NOT NULL DEFAULT false,
+  outcome text NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS events_start ON events (start);
+CREATE INDEX IF NOT EXISTS events_matter ON events (matter_id);
+
+CREATE TABLE IF NOT EXISTS appointments (
+  id serial PRIMARY KEY,
+  name varchar(160) NOT NULL,
+  phone varchar(40) NOT NULL,
+  email varchar(254) NOT NULL DEFAULT '',
+  area varchar(12) NOT NULL DEFAULT 'other',
+  message varchar(1000) NOT NULL DEFAULT '',
+  preferred date,
+  client_id int REFERENCES clients,
+  lawyer_id int REFERENCES users,
+  start timestamptz,
+  minutes smallint NOT NULL DEFAULT 30 CHECK (minutes BETWEEN 10 AND 480),
+  status varchar(10) NOT NULL DEFAULT 'confirmed',
+  from_website boolean NOT NULL DEFAULT false,
+  reminded_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS appointments_start ON appointments (start);
+
+CREATE TABLE IF NOT EXISTS invoices (
+  id serial PRIMARY KEY,
+  number varchar(20) NOT NULL UNIQUE,
+  matter_id int NOT NULL REFERENCES matters,
+  date date NOT NULL DEFAULT CURRENT_DATE,
+  due date NOT NULL,
+  vat_rate numeric(5, 2) NOT NULL DEFAULT 0 CHECK (vat_rate BETWEEN 0 AND 100),
+  notes text NOT NULL DEFAULT '',
+  status varchar(8) NOT NULL DEFAULT 'draft',
+  created_by int NOT NULL REFERENCES users
+);
+CREATE INDEX IF NOT EXISTS invoices_matter ON invoices (matter_id);
+
+CREATE TABLE IF NOT EXISTS invoice_lines (
+  id serial PRIMARY KEY,
+  invoice_id int NOT NULL REFERENCES invoices ON DELETE CASCADE,
+  description varchar(240) NOT NULL,
+  quantity numeric(8, 2) NOT NULL DEFAULT 1 CHECK (quantity >= 0.01),
+  rate numeric(14, 2) NOT NULL CHECK (rate >= 0)
+);
+CREATE INDEX IF NOT EXISTS invoice_lines_invoice ON invoice_lines (invoice_id);
+
+CREATE TABLE IF NOT EXISTS payments (
+  id serial PRIMARY KEY,
+  invoice_id int NOT NULL REFERENCES invoices,
+  amount numeric(14, 2) NOT NULL CHECK (amount >= 0.01),
+  date date NOT NULL DEFAULT CURRENT_DATE,
+  method varchar(8) NOT NULL DEFAULT 'bank',
+  reference varchar(80) NOT NULL DEFAULT '',
+  received_by int NOT NULL REFERENCES users
+);
+CREATE INDEX IF NOT EXISTS payments_invoice ON payments (invoice_id);
+
+-- Totals worked out by the database. Each line is rounded to the cent, then VAT on the subtotal.
+CREATE OR REPLACE VIEW invoice_view AS
+SELECT i.*, t.subtotal, t.vat, t.subtotal + t.vat AS total, t.paid,
+  CASE WHEN i.status = 'issued' THEN t.subtotal + t.vat - t.paid ELSE 0 END AS balance
+FROM invoices i
+CROSS JOIN LATERAL (
+  SELECT s.subtotal, ROUND(s.subtotal * i.vat_rate / 100, 2) AS vat,
+    COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.invoice_id = i.id), 0) AS paid
+  FROM (SELECT COALESCE((SELECT SUM(ROUND(l.quantity * l.rate, 2)) FROM invoice_lines l WHERE l.invoice_id = i.id), 0) AS subtotal) s
+) t;
+
+CREATE TABLE IF NOT EXISTS counters (
+  key varchar(20) PRIMARY KEY,
+  value int NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id bigserial PRIMARY KEY,
+  user_id int REFERENCES users,
+  action varchar(240) NOT NULL,
+  at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS login_failures (
+  id bigserial PRIMARY KEY,
+  username varchar(150) NOT NULL,
+  at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS login_failures_username ON login_failures (username, at);
+
+CREATE TABLE IF NOT EXISTS session (
+  sid varchar NOT NULL PRIMARY KEY,
+  sess json NOT NULL,
+  expire timestamp(6) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS session_expire ON session (expire);
+
+-- Forgotten passwords. Only hashes of the link token and the SMS code are kept.
+CREATE TABLE IF NOT EXISTS password_resets (
+  id bigserial PRIMARY KEY,
+  user_id int NOT NULL REFERENCES users ON DELETE CASCADE,
+  token_hash char(64) NOT NULL UNIQUE,
+  code_hash char(64),
+  attempts smallint NOT NULL DEFAULT 0,
+  sent_by varchar(20) NOT NULL DEFAULT '',  -- 'email', 'sms', 'email,sms', or '' when a partner must call
+  asked_for varchar(160) NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  used_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS password_resets_user ON password_resets (user_id, created_at);
+
+-- Documents written in the system (letters and spreadsheets) share the documents table with uploaded files.
+-- kind: file (an upload kept as it is), letter (rich text in body), sheet (cells in sheet).
+-- A document on no case (matter_id NULL) is a firm document that all staff can open.
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS kind varchar(8) NOT NULL DEFAULT 'file';
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS body text NOT NULL DEFAULT '';
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS sheet jsonb;
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS revision int NOT NULL DEFAULT 1;
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS updated_by int REFERENCES users;
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+ALTER TABLE documents ALTER COLUMN matter_id DROP NOT NULL;
+ALTER TABLE documents ALTER COLUMN file_path DROP NOT NULL;
+ALTER TABLE documents ALTER COLUMN original_name DROP NOT NULL;
+CREATE INDEX IF NOT EXISTS documents_changed ON documents ((COALESCE(updated_at, uploaded_at)) DESC);

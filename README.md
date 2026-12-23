@@ -1,0 +1,115 @@
+# Clarkes Attorneys office system
+
+A private system for clients, cases, court dates, documents, appointments and invoices.
+Built with Node.js (Express) and React, with the data kept in PostgreSQL. All amounts are in Malawi kwacha (MWK).
+
+## Start it on a Windows laptop
+
+1. Install Node.js 20 or newer (LTS) from nodejs.org, and PostgreSQL from postgresql.org.
+2. Put this folder somewhere outside OneDrive, for example `C:\clarkes-office`. OneDrive can damage files that are in use.
+3. Double-click `start.bat`. The first time it installs what it needs and creates `.env`.
+4. Open `.env` and replace `CHANGE_ME` in `DATABASE_URL` with your PostgreSQL password. Run `start.bat` again.
+   The database `clarkes_office` is created for you.
+5. Sign in at http://localhost:8000. Close the black window to stop the system.
+
+## Staff accounts
+
+`start.bat` (or `npm run create-admin`) creates only the administrator:
+
+| Username | Name | Role | Starting password |
+|---|---|---|---|
+| geoffrey | Geoffrey Mustafa Taumbe (Managing Partner) | Partner / administrator | `Partner@Clarkes2026` |
+
+The administrator must choose their own password at first sign-in. Then they add everyone else:
+
+1. **Staff > New staff account.** Enter the name, role, company email (must end in `@clarkesattorneys.mw`) and mobile phone.
+   The temporary username fills in from the email. Type a temporary password or press **Make a temporary password for me**.
+2. **Create account** shows a hand-over sheet with the sign-in address, temporary username and temporary password. Print it or copy it,
+   and give it to the person. The temporary password is not shown again.
+3. The person signs in, keeps the username or chooses their own, chooses their own password, and their Dashboard opens.
+
+### Forgot password
+
+The sign-in page has **Forgot your password?** The person types their username, company email or phone number.
+
+- With an email account set in `.env` (`EMAIL_HOST` and the rest), they get a reset link at their company email. It works once, for 30 minutes.
+- With an SMS account set in `.env` (`SMS_USERNAME`, `SMS_API_KEY`, `SMS_SENDER` from africastalking.com), they also get a 6-digit code by text message.
+- With neither, the request shows on the partner's Dashboard under **Forgotten passwords to sort out**. The partner phones the person,
+  then opens their name on the Staff page and sets a temporary password.
+
+The page gives the same answer whether or not the account exists. Three requests an hour per name, five tries per code.
+
+## What each role sees
+
+Each role has its own **Dashboard** and its own menu.
+
+- **Partner**: the whole firm. Figures for the month, each lawyer's workload, overdue dates and invoices, appointment requests and recent activity. Also Staff, Activity log and Settings.
+- **Lawyer**: their own dates, open cases and appointments, and what is owed on their cases. They see only the cases they lead or are on the team for.
+- **Secretary / reception**: the front desk. Appointment requests to answer, today's and this week's appointments, and the firm's court dates and deadlines. No invoices.
+- **Accounts**: money owed, overdue invoices, drafts to issue and the latest payments. Firm documents, but no notes, case documents or dates.
+
+To look around with invented sample data (it adds sample staff who cannot sign in), **before adding any real clients**, run: `npm run seed:demo`
+
+## Documents
+
+Everyone has **Documents** in their menu. Everything saved, uploaded or imported is listed there, and on the case it belongs to.
+
+- **New letter** opens a page on the letterhead: the Clarkes logo on the left, the firm's address, phones and email in the middle, and the Malawi Law Society emblem on the right. Start from the letter layout (date, references, greeting, sign-off) or a blank page. Bold, headings, lists, alignment, tables and lines are on the toolbar.
+- **New spreadsheet** gives a grid with formulas: + - * / ^, ranges like A1:A10, and SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, ROUND, ABS, IF, AND, OR, NOT, CONCAT, UPPER, LOWER.
+- **Upload or import**: Word (.docx), Excel (.xlsx) and CSV files can be made editable on the letterhead; the original file is kept too. PDFs, pictures and other files are kept as they are: PDFs and pictures open in the browser, everything else downloads. An uploaded Word or Excel file can be made editable later with **Make an editable copy**.
+- Letters and spreadsheets **save as you type** (or press Ctrl+S). If two people save the same document at once, the second is told and nothing is overwritten.
+- **Print or save as PDF** prints on the letterhead. **Download Word** and **Download Excel** give files with the letterhead at the top (Excel keeps formulas). **CSV** gives the plain figures.
+- A document on a case can be opened only by people who can open that case. A document on no case is a **firm document** that all staff can open. Only the person who added a document, or a partner, can delete it.
+- Old Word and Excel files (.doc, .xls) cannot be edited here. Save them as .docx or .xlsx in Word or Excel first, or upload them to keep as files.
+
+## Set it up for the firm
+
+1. **Settings**: check the address, add the TPIN, VAT rate, payment details and days allowed for payment. VAT is 0% until you set it.
+2. **Staff**: check everyone's role and email. Reminders go to that email.
+3. **Clients**, then **Cases**.
+
+## Put it online
+
+Do not enter real client information until all of these are done:
+
+- [ ] The partners have agreed where client data will be stored and who can reach the server.
+- [ ] The administrator has changed the starting password above.
+- [ ] Email (and if wanted SMS) is set in `.env`, so Forgot password and reminders work.
+- [ ] A server with Node.js 20+ and PostgreSQL, with an address such as `office.clarkesattorneys.mw`.
+- [ ] An SSL certificate, so the address starts with `https://`.
+- [ ] In `.env`: `DEBUG=0`, `HTTPS=1`, and the address in `ALLOWED_HOSTS`.
+- [ ] A web server such as Nginx or Caddy in front of `npm start`. It must set the `X-Forwarded-Proto` header and pass on the `Host` header. It should allow uploads of 25 MB.
+- [ ] `npm run build` and `npm run migrate` have been run.
+- [ ] The daily jobs below are scheduled, and a backup has been restored once as a test.
+
+### Daily jobs
+
+| Job | Command | When |
+|---|---|---|
+| Email reminders | `npm run reminders` | Every morning, for example 06:30 |
+| Backup | `npm run backup` | Every evening |
+
+Use Task Scheduler on Windows or cron on Linux. Reminders need the email account in `.env`. They contain the file number and not the client's name.
+Backups contain confidential files. Copy them off the server and keep them encrypted.
+
+### Restore a backup
+
+Stop the system. Run `pg_restore --clean --dbname <DATABASE_URL> office.dump` from the backup folder, and copy its `documents` folder to `data/documents`. Start again.
+
+## Link it to the website
+
+Point the website's "Schedule a Consultation" button to `https://<office address>/book/`. Requests appear on the Appointments page for the office to confirm by phone.
+
+## Not included
+
+- Client trust money. The invoices do not track money held for clients, so keep the firm's present trust account records.
+- Online payment, SMS and WhatsApp messages, and a login for clients.
+- Automatic links to the courts. Dates are entered by staff.
+
+## For developers
+
+- `server/`: the API. `server/access.js` decides who sees what; `server/schema.sql` holds the tables; `server/routes/` holds one file per area.
+- `client/`: the React pages. `client/src/App.jsx` holds the routes and each role's menu; `client/src/pages/home.jsx` holds the four dashboards.
+- `shared/`: choices, role rules and date formats used by both.
+- `npm run dev` runs the API and the pages with live reload at http://localhost:5173.
+- `npm test` runs the tests against a separate database (`clarkes_office_test`), which it wipes.

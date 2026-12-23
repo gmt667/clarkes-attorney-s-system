@@ -1,0 +1,159 @@
+// Sign-in, sessions, passwords and the checks every request goes through.
+import express from "express";
+import session from "express-session";
+import pgSession from "connect-pg-simple";
+import bcrypt from "bcryptjs";
+import { config } from "./config.js";
+import { pool, one, q, log } from "./db.js";
+import { HttpError, Invalid, REQUIRED } from "./check.js";
+import { abilities, label, ROLES } from "../shared/choices.js";
+
+export const LOCK_AFTER = 5, LOCK_MINUTES = 15;
+
+export function sessions() {
+  const Store = pgSession(session);
+  return session({
+    store: new Store({ pool, tableName: "session", ttl: config.SESSION_HOURS * 3600, pruneSessionInterval: 3600 }),
+    name: "office.sid",
+    secret: config.SECRET_KEY,
+    resave: false,
+    saveUninitialized: false,
+    rolling: true,
+    // No maxAge: the cookie ends when the browser closes. The server ends it after 4 idle hours.
+    cookie: { httpOnly: true, sameSite: "lax", secure: config.HTTPS },
+  });
+}
+
+// Stored in the session, so changing someone's password signs them out everywhere else.
+const stamp = hash => hash.slice(-12);
+
+export function userOut(u) {
+  return {
+    id: u.id, username: u.username, first_name: u.first_name, last_name: u.last_name,
+    name: `${u.first_name} ${u.last_name}`.trim() || u.username,
+    role: u.role, role_label: label(ROLES, u.role), must_change_password: u.must_change_password, can: abilities(u.role),
+  };
+}
+
+export async function loadUser(req, res, next) {
+  const id = req.session?.uid;
+  if (id) {
+    const u = await one("SELECT * FROM users WHERE id = $1", [id]);
+    if (u && u.is_active && req.session.pw === stamp(u.password)) req.user = { ...userOut(u), email: u.email };
+    else await new Promise(r => req.session.destroy(r));
+  }
+  next();
+}
+
+const OPEN = new Set(["/login", "/logout", "/me", "/public/firm", "/public/book", "/public/forgot", "/public/reset"]);
+const OPEN_PREFIX = ["/public/reset/"];
+const PASSWORD_ONLY = new Set(["/me", "/password", "/logout"]);
+
+/**
+ * Every API route needs a signed-in person unless it is listed in OPEN, so a new route
+ * cannot be left open by mistake. Changes must also come from this site's own pages.
+ */
+export function guard(req, res, next) {
+  if (!["GET", "HEAD"].includes(req.method)) {
+    const origin = req.get("origin");
+    if (req.get("x-office") !== "1" || (origin && new URL(origin).host !== req.get("host")))
+      return next(new HttpError(403, "This request did not come from the office system."));
+  }
+  if (OPEN.has(req.path) || OPEN_PREFIX.some(p => req.path.startsWith(p))) return next();
+  if (!req.user) return next(new HttpError(401, "Please sign in."));
+  if (req.user.must_change_password && !PASSWORD_ONLY.has(req.path))
+    return next(new HttpError(403, "Choose your own password to continue.", { must_change_password: true }));
+  next();
+}
+
+const COMMON = new Set(["password", "password1", "password12", "password123", "password1234", "qwertyuiop", "1234567890",
+  "iloveyou12", "welcome123", "letmein123", "administrator", "changeme123", "abcdefghij", "qwerty12345", "football12",
+  "monkey1234", "sunshine12", "princess12", "baseball12", "superman12", "passw0rd12", "trustno1234", "malawi2024", "malawi2025", "malawi2026"]);
+
+/** The same rules as before: 10+ characters, not common, not only digits, not like the person's name. */
+export function passwordProblems(pw, person = {}) {
+  const out = [];
+  const low = pw.toLowerCase();
+  for (const [field, what] of [["username", "username"], ["first_name", "first name"], ["last_name", "last name"], ["email", "email address"]]) {
+    const v = String(person[field] || "").toLowerCase().split("@")[0];
+    if (v.length >= 3 && (low.includes(v) || v.includes(low))) { out.push(`The password is too similar to the ${what}.`); break; }
+  }
+  if (pw.length < 10) out.push("This password is too short. It must contain at least 10 characters.");
+  if (COMMON.has(low)) out.push("This password is too common.");
+  if (/^\d+$/.test(pw)) out.push("This password is entirely numeric.");
+  return out;
+}
+
+export const hashPassword = pw => bcrypt.hash(pw, config.BCRYPT_ROUNDS);
+const DUMMY = bcrypt.hashSync("not-a-real-password", 4);
+
+function begin(req, u) {
+  return new Promise((resolve, reject) => req.session.regenerate(err => {
+    if (err) return reject(err);
+    req.session.uid = u.id;
+    req.session.pw = stamp(u.password);
+    req.session.save(e => (e ? reject(e) : resolve()));
+  }));
+}
+
+export const authRoutes = express.Router();
+
+authRoutes.get("/me", async (req, res) => {
+  const firm = await one("SELECT * FROM firm_settings WHERE id = 1");
+  res.json({ user: req.user || null, firm, company_domain: req.user?.can.isPartner ? config.COMPANY_EMAIL_DOMAIN : undefined });
+});
+
+authRoutes.post("/login", async (req, res) => {
+  const name = String(req.body.username || "").trim().toLowerCase().slice(0, 150);
+  const pw = String(req.body.password || "");
+  const errors = {};
+  if (!name) errors.username = REQUIRED;
+  if (!pw) errors.password = REQUIRED;
+  if (Object.keys(errors).length) throw new Invalid(errors);
+  const recent = await one(`SELECT COUNT(*) AS n FROM login_failures WHERE username = $1 AND at >= now() - interval '${LOCK_MINUTES} minutes'`, [name]);
+  if (recent.n >= LOCK_AFTER) throw new Invalid({ _: `Too many wrong attempts. Try again in ${LOCK_MINUTES} minutes.` });
+  const u = await one("SELECT * FROM users WHERE username = $1", [name]);
+  const match = await bcrypt.compare(pw, u?.password?.startsWith("$2") ? u.password : DUMMY).catch(() => false) && Boolean(u?.password?.startsWith("$2"));
+  if (!u || !match || !u.is_active) {
+    await q("INSERT INTO login_failures (username) VALUES ($1)", [name]);
+    throw new Invalid({ _: "Please enter a correct username and password. Note that both fields may be case-sensitive." });
+  }
+  await q("DELETE FROM login_failures WHERE username = $1", [name]);
+  await q("UPDATE users SET last_login = now() WHERE id = $1", [u.id]);
+  await begin(req, u);
+  res.json({ user: userOut(u) });
+});
+
+authRoutes.post("/logout", (req, res) => {
+  if (!req.session) return res.json({ ok: true });
+  req.session.destroy(() => { res.clearCookie("office.sid"); res.json({ ok: true }); });
+});
+
+authRoutes.post("/password", async (req, res) => {
+  const { old_password = "", new_password1 = "", new_password2 = "" } = req.body;
+  const u = await one("SELECT * FROM users WHERE id = $1", [req.user.id]);
+  const errors = {};
+  if (!old_password) errors.old_password = REQUIRED;
+  else if (!(await bcrypt.compare(String(old_password), u.password))) errors.old_password = "Your old password was entered incorrectly. Please enter it again.";
+  if (!new_password1) errors.new_password1 = REQUIRED;
+  if (!new_password2) errors.new_password2 = REQUIRED;
+  else if (new_password1 !== new_password2) errors.new_password2 = "The two password fields didn't match.";
+  else {
+    const problems = passwordProblems(String(new_password2), u);
+    if (problems.length) errors.new_password2 = problems.join(" ");
+  }
+  // At first sign-in the username is temporary too: the person may keep it or choose their own.
+  let username = u.username;
+  if (u.must_change_password && req.body.username !== undefined) {
+    username = String(req.body.username).trim().toLowerCase();
+    if (!username) errors.username = REQUIRED;
+    else if (username.length > 150 || !/^[\w.@+-]+$/.test(username)) errors.username = "Use only letters, numbers and @ . + - _";
+    else if (await one("SELECT 1 FROM users WHERE username = $1 AND id <> $2", [username, u.id])) errors.username = "That username is taken. Choose another.";
+  }
+  if (Object.keys(errors).length) throw new Invalid(errors);
+  const hash = await hashPassword(String(new_password1));
+  await q("UPDATE users SET password = $1, username = $2, must_change_password = false WHERE id = $3", [hash, username, u.id]);
+  req.session.pw = stamp(hash);
+  await log(u.id, username !== u.username ? `Chose own username ${username} (was ${u.username}) and password` : "Changed own password");
+  res.json({ ok: true });
+});

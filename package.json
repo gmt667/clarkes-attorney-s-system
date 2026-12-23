@@ -1,0 +1,50 @@
+{
+  "name": "clarkes-office",
+  "private": true,
+  "version": "2.0.0",
+  "description": "Clarkes Attorneys office system: clients, cases, court dates, documents, appointments and invoices.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "setup": "node server/scripts/setup.js",
+    "migrate": "node server/scripts/migrate.js",
+    "create-admin": "node server/scripts/create-admin.js",
+    "seed:demo": "node server/scripts/seed-demo.js",
+    "reminders": "node server/scripts/send-reminders.js",
+    "backup": "node server/scripts/backup.js",
+    "build": "vite build --config client/vite.config.js",
+    "start": "node server/index.js",
+    "dev": "concurrently -k -n api,web \"node --watch server/index.js\" \"vite --config client/vite.config.js\"",
+    "test": "node --test --test-concurrency=1 server/test/office.test.js"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.4.0",
+    "concurrently": "^10.1.0",
+    "supertest": "^7.3.2",
+    "vite": "^8.4.5"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "connect-pg-simple": "^10.0.0",
+    "docx": "^9.19.0",
+    "dotenv": "^18.0.10",
+    "exceljs": "^4.4.0",
+    "express": "^5.3.0",
+    "express-session": "^1.19.0",
+    "htmlparser2": "^12.0.0",
+    "mammoth": "^1.13.1",
+    "multer": "^2.5.0",
+    "nodemailer": "^11.1.0",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^7.18.8",
+    "sanitize-html": "^2.19.0"
+  },
+  "overrides": {
+    "unzipper": "^0.12.5",
+    "uuid": "^11.1.1"
+  }
+}
