@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import pg from "pg";
 import { config, requireConfig } from "../config.js";
 
-const SCHEMA = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "schema.sql");
+const SCHEMA = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "database", "schema.sql");
 
 export async function createDatabaseIfMissing(url) {
   const probe = new pg.Client({ connectionString: url });

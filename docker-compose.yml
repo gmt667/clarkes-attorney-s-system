@@ -1,0 +1,49 @@
+# The full system: PostgreSQL database + API + web pages. Start with: docker compose up -d --build
+# Then open http://localhost:8000 and sign in as the administrator (see README).
+# Secrets come from the .env file next to this one (npm run setup makes it): SECRET_KEY and DB_PASSWORD.
+name: clarkes-office
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: clarkes_office
+      POSTGRES_USER: office
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env (npm run setup makes one)}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U office -d clarkes_office"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    environment:
+      DATABASE_URL: postgres://office:${DB_PASSWORD}@db:5432/clarkes_office
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env (npm run setup makes one)}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
+      HTTPS: ${HTTPS:-0}
+      COMPANY_EMAIL_DOMAIN: ${COMPANY_EMAIL_DOMAIN:-clarkesattorneys.mw}
+      EMAIL_HOST: ${EMAIL_HOST:-}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
+      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-}
+      SMS_USERNAME: ${SMS_USERNAME:-}
+      SMS_API_KEY: ${SMS_API_KEY:-}
+      SMS_SENDER: ${SMS_SENDER:-}
+    volumes:
+      - documents:/app/data/documents
+
+volumes:
+  db-data:
+  documents:

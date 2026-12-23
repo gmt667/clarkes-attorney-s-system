@@ -1,0 +1,14 @@
+.git
+.env
+data
+backups
+node_modules
+client/dist
+office
+config
+manage.py
+run.py
+setup_env.py
+requirements.txt
+venv
+**/__pycache__

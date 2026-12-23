@@ -3,7 +3,27 @@
 A private system for clients, cases, court dates, documents, appointments and invoices.
 Built with Node.js (Express) and React, with the data kept in PostgreSQL. All amounts are in Malawi kwacha (MWK).
 
-## Start it on a Windows laptop
+| Part | Where | What |
+|---|---|---|
+| Database | [database/](database/) | PostgreSQL tables, created and updated on every start |
+| API | [server/](server/) | Node.js and Express: sign-in, roles, cases, invoices, documents |
+| Web pages | [client/](client/) | React: each role's dashboard and pages |
+
+## Run everything with Docker (easiest)
+
+Docker runs the database, the API and the pages together. Install Docker Desktop, then in this folder:
+
+```
+npm run setup              # once: makes .env with a secret key and a database password (needs Node.js)
+docker compose up -d --build
+```
+
+No Node.js? Copy `.env.example` to `.env` and fill in `SECRET_KEY` and `DB_PASSWORD` with two long random values.
+
+Open http://localhost:8000 and sign in as the administrator (below). The database and uploaded files are kept in Docker volumes, so they survive restarts and updates.
+Stop with `docker compose down` (add `-v` only if you mean to delete all data). Back up with `docker compose exec db pg_dump -U office -Fc clarkes_office > office.dump`.
+
+## Or start it on a Windows laptop without Docker
 
 1. Install Node.js 20 or newer (LTS) from nodejs.org, and PostgreSQL from postgresql.org.
 2. Put this folder somewhere outside OneDrive, for example `C:\clarkes-office`. OneDrive can damage files that are in use.
@@ -108,7 +128,7 @@ Point the website's "Schedule a Consultation" button to `https://<office address
 
 ## For developers
 
-- `server/`: the API. `server/access.js` decides who sees what; `server/schema.sql` holds the tables; `server/routes/` holds one file per area.
+- `server/`: the API. `server/access.js` decides who sees what; `database/schema.sql` holds the tables (see [database/README.md](database/README.md)); `server/routes/` holds one file per area.
 - `client/`: the React pages. `client/src/App.jsx` holds the routes and each role's menu; `client/src/pages/home.jsx` holds the four dashboards.
 - `shared/`: choices, role rules and date formats used by both.
 - `npm run dev` runs the API and the pages with live reload at http://localhost:5173.
