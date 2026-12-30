@@ -164,7 +164,11 @@ Each person picks the tone on their own device, or no sound, and can turn on pop
 
 ## Pictures on the website
 
-Reception and partners have **Website pictures** in the menu and on the Dashboard. A picture posted there shows at once at the top of the website's gallery, and can be removed again. Photos are made smaller and lose hidden details, such as where they were taken. The files are kept in the documents folder, so backups include them. Pictures built into the website itself are changed in its own code.
+Reception and partners have **Website pictures** in the menu and on the Dashboard. A picture posted there shows at once at the top of the website's gallery, and can be changed or removed later. Photos are made smaller and lose hidden details, such as where they were taken. The files are kept in the documents folder, so backups include them. Pictures built into the website itself are changed in its own code.
+
+## Posters
+
+Reception and partners have **Posters** in the menu: designs for Malawi's public days (Chilembwe, Martyrs', Labour, Kamuzu, Africa, Independence, Mother's Day), seasons and faiths, people (birthday, wedding, graduation, condolence...) and the office (closed, vacancy, welcome...). They change the words, colours and shape, add their own image in a circle or behind the whole poster, then download, share or post it to the website. Posters are made in the browser and are not kept in the system. The designs are in `client/src/posters.js`. The fonts (Great Vibes, Playfair Display, Montserrat) are free to use under the SIL Open Font License.
 
 ## Install it as an app
 

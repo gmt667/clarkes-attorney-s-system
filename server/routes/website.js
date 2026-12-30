@@ -27,11 +27,14 @@ const r = express.Router();
 export default r;
 r.use(allow("postsToWebsite"));
 
-const ROWS = `SELECT p.id, p.title, p.category, p.orientation, p.created_at, uname(u) AS posted_by_name
+/** Changes when the picture does, so browsers fetch the new one. */
+const address = p => `/api/public/gallery/${p.id}?v=${path.basename(p.file_path).slice(0, 8)}`;
+const ROWS = `SELECT p.id, p.title, p.category, p.file_path, p.created_at, uname(u) AS posted_by_name
   FROM site_pictures p LEFT JOIN users u ON u.id = p.posted_by ORDER BY p.id DESC`;
-r.get("/", async (req, res) => res.json({ rows: await all(ROWS) }));
+r.get("/", async (req, res) => res.json({ rows: (await all(ROWS)).map(({ file_path, ...p }) => ({ ...p, image: address({ id: p.id, file_path }) })) }));
 
-r.post("/", async (req, res) => {
+/** Reads the form, and saves the picture in it if there is one. */
+async function readPicture(req, res, { needsFile }) {
   await new Promise((resolve, reject) => upload(req, res, err => {
     if (err?.code === "LIMIT_FILE_SIZE") return reject(new Invalid({ file: `The picture is larger than ${MAX_MB} MB.` }));
     if (err) return reject(new Invalid({ file: "The picture could not be uploaded. Try again." }));
@@ -43,25 +46,44 @@ r.post("/", async (req, res) => {
   f.int("width", { min: 1, max: 20000, def: 1 });
   f.int("height", { min: 1, max: 20000, def: 1 });
   const ext = req.file && pictureType(req.file.buffer);
-  if (!req.file) f.err("file", REQUIRED);
+  if (!req.file) { if (needsFile) f.err("file", REQUIRED); }
   else if (!ext) f.err("file", "Choose a JPG, PNG or WebP picture.");
-  const d = f.done();
-  const shape = d.width / d.height;
-  const orientation = shape > 1.15 ? "landscape" : shape < 0.87 ? "portrait" : "square";
+  const { title, category, width, height } = f.done();
+  if (!req.file) return { title, category };
+  const shape = width / height;
   const rel = `${FOLDER}/${crypto.randomUUID().replace(/-/g, "")}${ext}`;
   fs.mkdirSync(path.join(config.DOCS_DIR, FOLDER), { recursive: true });
   fs.writeFileSync(path.join(config.DOCS_DIR, rel), req.file.buffer, { mode: 0o600 });
+  return { title, category, rel, orientation: shape > 1.15 ? "landscape" : shape < 0.87 ? "portrait" : "square" };
+}
+const drop = rel => fs.rm(path.join(config.DOCS_DIR, rel), { force: true }, () => {});
+
+r.post("/", async (req, res) => {
+  const d = await readPicture(req, res, { needsFile: true });
   const p = await one("INSERT INTO site_pictures (title, category, orientation, file_path, posted_by) VALUES ($1, $2, $3, $4, $5) RETURNING id",
-    [d.title, d.category, orientation, rel, req.user.id]);
+    [d.title, d.category, d.orientation, d.rel, req.user.id]);
   await log(req.user.id, `Posted the picture '${d.title}' to the website`);
   res.status(201).json({ id: p.id });
+});
+
+/** Changes the title or group, and the picture itself if a new one is sent. */
+r.put("/:id", async (req, res) => {
+  const id = toId(req.params.id);
+  const old = id && await one("SELECT * FROM site_pictures WHERE id = $1", [id]);
+  if (!old) throw notFound();
+  const d = await readPicture(req, res, { needsFile: false });
+  await q("UPDATE site_pictures SET title = $1, category = $2, orientation = $3, file_path = $4 WHERE id = $5",
+    [d.title, d.category, d.orientation || old.orientation, d.rel || old.file_path, id]);
+  if (d.rel) drop(old.file_path);
+  await log(req.user.id, `Changed the picture '${d.title}' on the website`);
+  res.json({ id });
 });
 
 r.delete("/:id", async (req, res) => {
   const id = toId(req.params.id);
   const p = id && await one("DELETE FROM site_pictures WHERE id = $1 RETURNING title, file_path", [id]);
   if (!p) throw notFound();
-  fs.rm(path.join(config.DOCS_DIR, p.file_path), { force: true }, () => {});
+  drop(p.file_path);
   await log(req.user.id, `Removed the picture '${p.title}' from the website`);
   res.json({ ok: true });
 });
@@ -71,8 +93,8 @@ r.delete("/:id", async (req, res) => {
 export const publicGallery = express.Router();
 
 publicGallery.get("/gallery", async (req, res) => {
-  const rows = await all("SELECT id, title, category, orientation FROM site_pictures ORDER BY id DESC LIMIT 100");
-  res.json({ pictures: rows.map(p => ({ ...p, category: PICTURE_KINDS.find(k => k[0] === p.category)?.[1] || "", image: `/api/public/gallery/${p.id}` })) });
+  const rows = await all("SELECT id, title, category, orientation, file_path FROM site_pictures ORDER BY id DESC LIMIT 100");
+  res.json({ pictures: rows.map(({ file_path, ...p }) => ({ ...p, category: PICTURE_KINDS.find(k => k[0] === p.category)?.[1] || "", image: address({ id: p.id, file_path }) })) });
 });
 
 publicGallery.get("/gallery/:id", async (req, res) => {

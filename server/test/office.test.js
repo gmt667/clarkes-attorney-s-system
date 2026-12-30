@@ -237,9 +237,21 @@ test("website pictures", async () => {
   const { id } = (await s.upload("/website", d, { data: JPG, name: "a.jpg" })).body;
   const list = await a.get("/public/gallery").set("Origin", "https://clarkesattorneys.mw");
   assert.equal(list.headers["access-control-allow-origin"], "https://clarkesattorneys.mw");
-  assert.deepEqual(list.body.pictures, [{ id, title: "Open day", category: "Firm Event", orientation: "landscape", image: `/api/public/gallery/${id}` }]);
+  assert.deepEqual(list.body.pictures, [{ id, title: "Open day", category: "Firm Event", orientation: "landscape", image: list.body.pictures[0].image }]);
+  const before = list.body.pictures[0].image;
+  assert.ok(before.startsWith(`/api/public/gallery/${id}?v=`));
   const file = await a.get(`/public/gallery/${id}`);
   assert.deepEqual([file.status, file.headers["content-type"], file.body.length], [200, "image/jpeg", JPG.length]);
+  // Changing the words keeps the picture; a new picture gets a new address.
+  const now = async () => (await a.get("/public/gallery")).body.pictures[0];
+  assert.equal((await h(await as("lawyer"), "put", `/website/${id}`).field("title", "No").field("category", "event")).status, 403);
+  assert.equal((await h(p, "put", `/website/${id}`).field("title", "Law Week").field("category", "notice")).status, 200);
+  assert.deepEqual([(await now()).title, (await now()).category, (await now()).image], ["Law Week", "Firm Notice", before]);
+  await h(p, "put", `/website/${id}`).field("title", "Law Week").field("category", "notice").field("width", "600").field("height", "900").attach("file", Buffer.concat([JPG, JPG]), "b.jpg");
+  assert.equal((await now()).orientation, "portrait");
+  assert.notEqual((await now()).image, before);
+  assert.equal((await a.get(`/public/gallery/${id}`)).body.length, JPG.length * 2);
+  assert.equal(fs.readdirSync(path.join(process.env.DOCS_DIR, "website")).length, 1);
   assert.equal((await h(p, "delete", `/website/${id}`)).status, 200);
   assert.equal((await a.get(`/public/gallery/${id}`)).status, 404);
 });

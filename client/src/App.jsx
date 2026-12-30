@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router";
 import { api, post } from "./api.js";
-import { Session, Flash, NotFound, useSession } from "./ui.jsx";
+import { Session, Denied, Flash, NotFound, useSession } from "./ui.jsx";
 import { Bell } from "./notices.jsx";
 import { InstallLink, InstallOffer } from "./install.jsx";
 import { Login, Password, Forgot, Reset } from "./pages/auth.jsx";
@@ -14,6 +14,8 @@ import { InvoiceList, InvoiceDetail, InvoiceForm } from "./pages/invoices.jsx";
 import { DocList, DocNew, DocUpload, DocView } from "./pages/documents.jsx";
 import { WebsitePictures } from "./pages/website.jsx";
 import { StaffList, StaffForm, FirmForm, Activity } from "./pages/admin.jsx";
+
+const Posters = lazy(() => import("./pages/posters.jsx")); // its fonts load only when it is opened
 
 export default function App() {
   const [session, setSession] = useState(null);
@@ -58,6 +60,7 @@ export default function App() {
           <Route path="documents/upload" element={<DocUpload />} />
           <Route path="documents/:id" element={<DocView />} />
           <Route path="website-pictures" element={<WebsitePictures />} />
+          <Route path="posters" element={<MayPost><Suspense fallback={<p className="loading">Loading…</p>}><Posters /></Suspense></MayPost>} />
           <Route path="staff" element={<StaffList />} />
           <Route path="staff/new" element={<StaffForm />} />
           <Route path="staff/:id" element={<StaffForm />} />
@@ -70,12 +73,14 @@ export default function App() {
   );
 }
 
+const MayPost = ({ children }) => (useSession().user.can.postsToWebsite ? children : <Denied />);
+
 // Each role has its own menu, grouped by the work that role does.
 const MENUS = {
   partner: [
     [null, [["/", "Dashboard"]]],
     ["Firm", [["/cases", "Cases"], ["/clients", "Clients"], ["/calendar", "Calendar"], ["/appointments", "Appointments"], ["/invoices", "Invoices"], ["/documents", "Documents"], ["/conflict-check", "Conflict check"]]],
-    ["Administration", [["/staff", "Staff"], ["/website-pictures", "Website pictures"], ["/activity", "Activity log"], ["/settings", "Settings"]]],
+    ["Administration", [["/staff", "Staff"], ["/website-pictures", "Website pictures"], ["/posters", "Posters"], ["/activity", "Activity log"], ["/settings", "Settings"]]],
   ],
   lawyer: [
     [null, [["/", "Dashboard"]]],
@@ -84,7 +89,7 @@ const MENUS = {
   ],
   secretary: [
     [null, [["/", "Dashboard"]]],
-    ["Front desk", [["/appointments", "Appointments"], ["/calendar", "Calendar"], ["/clients", "Clients"], ["/website-pictures", "Website pictures"]]],
+    ["Front desk", [["/appointments", "Appointments"], ["/calendar", "Calendar"], ["/clients", "Clients"], ["/website-pictures", "Website pictures"], ["/posters", "Posters"]]],
     ["Case files", [["/cases", "Cases"], ["/documents", "Documents"], ["/conflict-check", "Conflict check"]]],
   ],
   accounts: [

@@ -40,7 +40,7 @@ export function abilities(role) {
 }
 
 /** Groups in the website's gallery. */
-export const PICTURE_KINDS = [["event", "Firm Event"], ["commemoration", "Firm Commemoration"], ["notice", "Firm Notice"], ["public", "Public Notice"],
+export const PICTURE_KINDS = [["event", "Firm Event"], ["greeting", "Season's Greetings"], ["commemoration", "Firm Commemoration"], ["notice", "Firm Notice"], ["public", "Public Notice"],
   ["practice", "Practice"], ["careers", "Careers"], ["community", "Professional Community"], ["profile", "Attorney Profile"]];
 
 export const ALLOWED_FILES = [".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".rtf", ".txt", ".csv",
