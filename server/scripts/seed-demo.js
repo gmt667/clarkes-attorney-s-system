@@ -14,7 +14,7 @@ export async function seedDemo() {
       [username, first, last, role]).then(r => r.id);
     const a = await staff("sample.lawyer1", "Sample", "Lawyer One", "lawyer");
     const b = await staff("sample.lawyer2", "Sample", "Lawyer Two", "lawyer");
-    await staff("sample.reception", "Sample", "Reception", "secretary");
+    await staff("sample.admin", "Sample", "Admin", "admin");
     const acc = await staff("sample.accounts", "Sample", "Accounts", "accounts");
     const today = localDate(), year = today.slice(0, 4);
     const at = (d, h) => fromLocal(`${addDays(today, d)}T${String(h).padStart(2, "0")}:00`);

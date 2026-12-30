@@ -4,7 +4,6 @@ export const ROLES = [
   ["partner", "Partner"],
   ["admin", "Administrator"],
   ["lawyer", "Lawyer"],
-  ["secretary", "Secretary / reception"],
   ["accounts", "Accounts"],
   ["intern", "Intern"],
   ["process", "Process server"],
@@ -32,7 +31,7 @@ export const values = choices => choices.map(c => c[0]);
 
 // What each role may do. Routes and pages ask these, never the role itself.
 export function abilities(role) {
-  const legal = ["partner", "admin", "lawyer", "secretary"].includes(role);
+  const legal = ["partner", "admin", "lawyer"].includes(role);
   // Full access to the firm: partners, administrators and IT support. A partner is a lawyer; the administrator and IT are not,
   // so they are not offered as a case's lead lawyer (see lawyerOptions in server/access.js). IT also runs the system itself.
   const full = ["partner", "admin", "it"].includes(role);
@@ -41,7 +40,7 @@ export function abilities(role) {
     managesStaff: full,
     runsSystem: role === "it", // the system dashboard and system actions (backup, restart)
     noCases: ["process", "logistics"].includes(role), // no case files, clients or documents
-    seesAllMatters: full || ["secretary", "accounts"].includes(role),
+    seesAllMatters: full || role === "accounts",
     tasksOnly: ["process", "logistics"].includes(role),
     seesCaseWork: full || legal || role === "intern",
     editsCases: full || legal,
@@ -52,7 +51,7 @@ export function abilities(role) {
     seesInvoices: full || ["lawyer", "accounts"].includes(role),
     managesInvoices: full || role === "accounts",
     seesAppointments: full || legal,
-    postsToWebsite: full || role === "secretary",
+    postsToWebsite: full,
   };
 }
 

@@ -23,7 +23,6 @@ export function StaffList() {
         <div><dt>Partner</dt><dd>A lawyer who sees and does everything, including staff accounts, settings and the activity log.</dd></div>
         <div><dt>Administrator</dt><dd>Sees and does everything a partner does, but is not a lawyer: not in the lawyers' list, so cannot be chosen to lead a case or take an appointment.</dd></div>
         <div><dt>Lawyer</dt><dd>Only the cases they lead or are on the team for, and their own appointments. Can see the invoices for those cases.</dd></div>
-        <div><dt>Secretary / reception</dt><dd>All cases, dates, documents and appointments. Answers appointment requests. No invoices.</dd></div>
         <div><dt>Accounts</dt><dd>Clients, basic case details, invoices and payments. No notes, documents or dates.</dd></div>
         <div><dt>Intern</dt><dd>Only the cases a lawyer adds them to, on the case's Edit page. Reads those cases, adds notes and documents, and records the outcome of dates assigned to them. Cannot open or edit cases, or see invoices or appointments.</dd></div>
         <div><dt>Process server</dt><dd>Only the tasks given to them, with the case name, place and time. Records who received the papers. No case files, clients or documents.</dd></div>

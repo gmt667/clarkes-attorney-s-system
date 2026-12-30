@@ -28,7 +28,7 @@ export function eventVis(u, P) {
 /** For invoices; the query must join matters as `m`. */
 export const invoiceVis = (u, P) => (u.can.seesInvoices ? matterVis(u, "m", P) : "FALSE");
 export function apptVis(u, a, P) {
-  if (u.can.administers || u.role === "secretary") return "TRUE";
+  if (u.can.administers) return "TRUE";
   return u.role === "lawyer" ? `EXISTS (SELECT 1 FROM appointment_lawyers v WHERE v.appointment_id = ${a}.id AND v.user_id = ${P(u.id)})` : "FALSE";
 }
 

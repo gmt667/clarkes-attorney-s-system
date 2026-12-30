@@ -114,7 +114,7 @@ export function MatterForm() {
     <Loaded state={state}>{d => {
       const initial = id
         ? { ...d.matter, client_id: String(d.matter.client_id), lead_id: String(d.matter.lead_id), team: d.matter.team.map(t => String(t.id)) }
-        : { title: "", client_id: params.get("client") || "", area: "litigation", lead_id: !["secretary", "admin"].includes(u.role) ? String(u.id) : "",
+        : { title: "", client_id: params.get("client") || "", area: "litigation", lead_id: !["admin"].includes(u.role) ? String(u.id) : "",
             opposing_party: "", opposing_counsel: "", court: "", court_number: "", opened: d.today, description: "", team: [] };
       return <MatterFormBody id={id} initial={initial} options={id ? d.options : d} />;
     }}</Loaded>

@@ -1,4 +1,4 @@
-// Pictures for the gallery on the firm's public website, posted by reception and partners.
+// Pictures for the gallery on the firm's public website, posted by the administrator and partners.
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";

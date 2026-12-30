@@ -45,7 +45,7 @@ beforeEach(async () => {
   const hash = await hashPassword(PW);
   const mk = (username, role) => one("INSERT INTO users (username, first_name, role, email, password) VALUES ($1, $1, $2, $3, $4) RETURNING *",
     [username, role, `${username}@example.com`, hash]);
-  U = { partner: await mk("pat", "partner"), lawyer: await mk("law", "lawyer"), secretary: await mk("sec", "secretary"), accounts: await mk("acc", "accounts") };
+  U = { partner: await mk("pat", "partner"), lawyer: await mk("law", "lawyer"), secretary: await mk("sec", "admin"), accounts: await mk("acc", "accounts") };
   U.other = await mk("other", "lawyer");
   c = await one("INSERT INTO clients (name, created_by) VALUES ('Mine Ltd', $1) RETURNING *", [U.lawyer.id]);
   c2 = await one("INSERT INTO clients (name, created_by) VALUES ('Hidden Client', $1) RETURNING *", [U.other.id]);
@@ -135,7 +135,7 @@ test("two-factor sign-in is optional, and the password alone is not enough once 
   assert.match((await anon().post("/login/code", { code: codes[1] })).body.errors._, /password again/);
   await q("DELETE FROM login_failures");
   // Only the administrator can turn it off for someone else, and only with the password for yourself.
-  assert.equal((await (await as("secretary")).post(`/staff/${U.lawyer.id}/two-factor-off`)).status, 403);
+  assert.equal((await (await as("accounts")).post(`/staff/${U.lawyer.id}/two-factor-off`)).status, 403);
   assert.equal((await a.post("/two-factor/off", {})).status, 400);
   assert.equal((await (await as("partner")).post(`/staff/${U.lawyer.id}/two-factor-off`)).status, 200);
   assert.deepEqual((await s.get("/two-factor")).body, { on: false, backup_codes: 0 });
@@ -317,7 +317,7 @@ test("pages open for each role", async () => {
   const bills = ["/invoices", "/invoices?show=all", `/invoices/${inv.id}`];
   const manage = ["/invoices/options"], admin = ["/staff", "/firm", "/activity"];
   const can = { partner: [...common, ...work, ...bills, ...manage, ...admin], lawyer: [...common, ...work, ...bills],
-    secretary: [...common, ...work], accounts: [...common, ...bills, ...manage] };
+    accounts: [...common, ...bills, ...manage] };
   for (const [role, ok] of Object.entries(can)) {
     const s = await as(role);
     for (const url of can.partner) assert.equal((await s.get(url)).status === 200, ok.includes(url), `${role} ${url}`);
@@ -325,7 +325,7 @@ test("pages open for each role", async () => {
 });
 
 test("each role gets its own Today page", async () => {
-  const keys = { partner: "workload", lawyer: "my_matters", secretary: "week", accounts: "drafts" };
+  const keys = { partner: "workload", lawyer: "my_matters", accounts: "drafts" };
   for (const [role, key] of Object.entries(keys)) {
     const d = (await (await as(role)).get("/dashboard")).body;
     for (const [r2, k2] of Object.entries(keys)) assert.equal(k2 in d, r2 === role, `${role} sees ${k2}`);
@@ -655,7 +655,7 @@ test("sign-in lock and temporary password", async () => {
   const locked = await a.post("/login", { username: "law", password: PW });
   assert.match(locked.body.errors._, /Too many/);
   const p = await as("partner");
-  const r = await p.post("/staff", { first_name: "N", username: "Newbie", email: "newbie@example.com", role: "secretary", is_active: true, new_password: "temporary-pass-22" });
+  const r = await p.post("/staff", { first_name: "N", username: "Newbie", email: "newbie@example.com", role: "intern", is_active: true, new_password: "temporary-pass-22" });
   assert.equal(r.status, 201);
   const n = anon();
   await n.post("/login", { username: "newbie", password: "temporary-pass-22" });
@@ -685,7 +685,7 @@ test("a partner resets a password: the old one stops working and a temporary one
   assert.equal((await n.post("/login", { username: "law", password: r.body.password })).status, 200);
   assert.equal((await n.get("/matters")).body.must_change_password, true);
   assert.equal((await p.post(`/staff/${U.partner.id}/password`)).status, 400);
-  assert.equal((await (await as("secretary")).post(`/staff/${U.lawyer.id}/password`)).status, 403);
+  assert.equal((await (await as("accounts")).post(`/staff/${U.partner.id}/password`)).status, 403);
 });
 
 test("a suspended account is signed out and cannot sign in until reactivated", async () => {
@@ -730,7 +730,6 @@ test("an invoice downloads as a PDF, only for people who can see it", async () =
   assert.equal(r.body.subarray(0, 5).toString(), "%PDF-");
   await q("UPDATE matters SET lead_id = $1 WHERE id = $2", [U.other.id, m.id]);
   assert.equal((await (await as("lawyer")).get(`/invoices/${i.id}/pdf`)).status, 404);
-  assert.equal((await (await as("secretary")).get(`/invoices/${i.id}/pdf`)).status, 403);
   assert.equal((await anon().get(`/invoices/${i.id}/pdf`)).status, 401);
 });
 
@@ -768,14 +767,14 @@ test("only the administrator is created; staff need a company email", async () =
   assert.equal(r.body.user.must_change_password, true);
   assert.equal((await a.get("/staff")).status, 403);
   await a.post("/password", { old_password: made.password, new_password1: PW, new_password2: PW });
-  const base = { first_name: "Alice", username: "alice", role: "secretary", is_active: true, new_password: "temporary-pass-22" };
+  const base = { first_name: "Alice", username: "alice", role: "intern", is_active: true, new_password: "temporary-pass-22" };
   assert.match((await a.post("/staff", base)).body.errors.email, /company email/);
   assert.match((await a.post("/staff", { ...base, email: "alice@gmail.com" })).body.errors.email, /ending in @example.com/);
   assert.equal((await a.post("/staff", { ...base, email: "Alice@Example.com" })).status, 201);
   assert.match((await a.post("/staff", { ...base, username: "alice2", email: "alice@example.com" })).body.errors.email, /already uses/);
   const b = anon();
   const s = await b.post("/login", { username: "alice", password: "temporary-pass-22" });
-  assert.deepEqual([s.body.user.role, s.body.user.must_change_password], ["secretary", true]);
+  assert.deepEqual([s.body.user.role, s.body.user.must_change_password], ["intern", true]);
   // The username is temporary too: she picks her own along with her password.
   const pw = { old_password: "temporary-pass-22", new_password1: PW, new_password2: PW };
   assert.match((await b.post("/password", { ...pw, username: "geoffrey" })).body.errors.username, /taken/);

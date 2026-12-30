@@ -107,7 +107,6 @@ Each role has its own **Dashboard** and its own menu.
 - **Intern**: what is assigned to them, the cases they help on, and the latest documents on those cases.
 - **Process server**: a card for each set of papers to serve, today's first, with a button to record who received them. Made for a phone.
 - **Logistics**: the same for deliveries and errands, without the case name.
-- **Secretary / reception**: the front desk. Appointment requests to answer, today's and this week's appointments, and the firm's court dates and deadlines. No invoices.
 - **Accounts**: money owed, overdue invoices, drafts to issue and the latest payments. Firm documents, but no notes, case documents or dates.
 
 To look around with invented sample data (it adds sample staff who cannot sign in), **before adding any real clients**, run: `npm run seed:demo`
@@ -208,20 +207,20 @@ The bell at the top of every page shows new work and reminders, with a tone. It 
 
 | Who | Told about |
 |---|---|
-| Reception, administrator and partners | New website enquiries and appointment requests, and any left more than a day |
+| Administrator and partners | New website enquiries and appointment requests, and any left more than a day |
 | The person a date is assigned to | Court dates, deadlines, meetings and tasks: when given one, from its reminder day, an hour before, and past dates with no outcome |
-| Lawyers | Appointments booked for them (one appointment can have several lawyers, and each is told), the day before and half an hour before. Reception is told half an hour before |
+| Lawyers | Appointments booked for them (one appointment can have several lawyers, and each is told), the day before and half an hour before. The administrator is told half an hour before |
 | Accounts, administrator and partners | Each day, invoices overdue or due within 3 days |
 
 Each person picks the tone on their own device, or no sound, and can turn on pop-ups for when they are in another window. Pop-ups never show a client's name. Checking for notifications does not count as activity, so people are still signed out after 4 idle hours.
 
 ## Pictures on the website
 
-Reception, the administrator and partners have **Website pictures** in the menu and on the Dashboard. A picture posted there shows at once at the top of the website's gallery, and can be changed or removed later. Photos are made smaller and lose hidden details, such as where they were taken. The files are kept in the documents folder, so backups include them. Pictures built into the website itself are changed in its own code.
+The administrator and partners have **Website pictures** in the menu and on the Dashboard. A picture posted there shows at once at the top of the website's gallery, and can be changed or removed later. Photos are made smaller and lose hidden details, such as where they were taken. The files are kept in the documents folder, so backups include them. Pictures built into the website itself are changed in its own code.
 
 ## Posters
 
-Reception, the administrator and partners have **Posters** in the menu: designs for Malawi's public days (Chilembwe, Martyrs', Labour, Kamuzu, Africa, Independence, Mother's Day), seasons and faiths, people (birthday, wedding, graduation, condolence...) and the office (closed, vacancy, welcome...). They change the words, shape and each colour (background, words, decorations), add a background image and a photo in a circle, then download, share or post it to the website. Posters are made in the browser and are not kept in the system. The designs are in `client/src/posters.js`. The fonts (Great Vibes, Playfair Display, Montserrat) are free to use under the SIL Open Font License.
+The administrator and partners have **Posters** in the menu: designs for Malawi's public days (Chilembwe, Martyrs', Labour, Kamuzu, Africa, Independence, Mother's Day), seasons and faiths, people (birthday, wedding, graduation, condolence...) and the office (closed, vacancy, welcome...). They change the words, shape and each colour (background, words, decorations), add a background image and a photo in a circle, then download, share or post it to the website. Posters are made in the browser and are not kept in the system. The designs are in `client/src/posters.js`. The fonts (Great Vibes, Playfair Display, Montserrat) are free to use under the SIL Open Font License.
 
 ## Install it as an app
 

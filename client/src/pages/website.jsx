@@ -89,5 +89,5 @@ export function WebsitePictures() {
   );
 }
 
-/** On the partner's and receptionist's dashboards. */
+/** On the partner's and administrator's dashboards. */
 export const PostPicture = () => <><Link className="btn quiet" to="/website-pictures">Post a website picture</Link><Link className="btn quiet" to="/posters">Make a poster</Link></>;

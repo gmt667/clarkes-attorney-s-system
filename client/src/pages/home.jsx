@@ -14,7 +14,7 @@ export function Dashboard() {
   const state = useLoad("/dashboard");
   const { reload } = state;
   useEffect(() => { window.addEventListener("office-news", reload); return () => window.removeEventListener("office-news", reload); }, [reload]);
-  const Page = { partner: PartnerToday, admin: AdminToday, lawyer: LawyerToday, secretary: SecretaryToday, accounts: AccountsToday, intern: InternToday, process: ProcessToday, logistics: LogisticsToday, it: ITToday }[u.role];
+  const Page = { partner: PartnerToday, admin: AdminToday, lawyer: LawyerToday, accounts: AccountsToday, intern: InternToday, process: ProcessToday, logistics: LogisticsToday, it: ITToday }[u.role];
   return <Loaded state={state}>{d => <Page d={d} />}</Loaded>;
 }
 
@@ -123,7 +123,8 @@ function AdminToday({ d }) {
     <>
       <Head title="Dashboard" sub={fmt(d.today, "l j F Y")}>
         <Link className="btn" to="/staff/new">New staff account</Link><Link className="btn quiet" to="/appointments/new">New appointment</Link>
-        <Link className="btn quiet" to="/cases/new">Open a case</Link><PostPicture />
+        <Link className="btn quiet" to="/cases/new">Open a case</Link><Link className="btn quiet" to="/clients/new">New client</Link>
+        <Link className="btn quiet" to="/dates/new">Add a date</Link><PostPicture />
       </Head>
       <ForgottenPasswords d={d} />
       <div className="cols even"><Requests d={d} always /><TodayAppointments d={d} /></div>
@@ -131,7 +132,10 @@ function AdminToday({ d }) {
       <Overdue d={d} />
       <Workload d={d} />
       <div className="cols">
-        <div><Coming d={d} /><LateInvoices d={d} /></div>
+        <div><section className="card"><h2>Appointments in the next 7 days</h2>
+          {d.week.length ? <ul className="plain">{d.week.map(a => (
+            <li key={a.id}><Link to={`/appointments/${a.id}`}>{fmt(a.start, "D j M, H:i")} {a.name}</Link><span className="dim">with {a.lawyer_name}</span></li>
+          ))}</ul> : <p className="dim">None booked.</p>}</section><Coming d={d} /><LateInvoices d={d} /></div>
         <div>
           <section className="card"><h2>{plural(total, "staff account")}</h2>
             <ul className="plain">{ROLES.map(([role, name]) => [role, name, d.staff.find(s => s.role === role)?.n]).filter(x => x[2]).map(([role, name, n]) => (
@@ -275,30 +279,6 @@ const ProcessToday = ({ d }) => <Jobs d={d} title="Papers to serve" today="To se
   nothing="No papers to serve today." done="Served in the last 30 days" />;
 const LogisticsToday = ({ d }) => <Jobs d={d} title="Deliveries and errands" today="To do today" action="Record the delivery" late="Were these done?"
   nothing="No deliveries or errands today." done="Done in the last 30 days" />;
-
-// Secretary / reception: the front desk. Requests to answer, who is coming in, and the firm's dates.
-function SecretaryToday({ d }) {
-  return (
-    <>
-      <Head title="Dashboard" sub={fmt(d.today, "l j F Y")}>
-        <Link className="btn" to="/appointments/new">New appointment</Link><Link className="btn quiet" to="/dates/new">Add a date</Link>
-        <Link className="btn quiet" to="/clients/new">New client</Link><PostPicture />
-      </Head>
-      {d.requests.length > 0 && <section className="card alert"><h2>Requests waiting for a reply</h2><div className="scroll"><table>
-        <thead><tr><th>Name</th><th>Phone</th><th>About</th><th>Sent</th></tr></thead>
-        <tbody>{d.requests.map(a => <tr key={a.id}><td><Link to={`/appointments/${a.id}`}>{a.name}</Link></td><td className="nowrap">{a.phone}</td>
-          <td>{a.area_label}</td><td>{fmt(a.created_at, "j M, H:i")}</td></tr>)}</tbody></table></div></section>}
-      <div className="cols">
-        <div><TodayAppointments d={d} />
-          <section className="card"><h2>Appointments in the next 7 days</h2>
-            {d.week.length ? <ul className="plain">{d.week.map(a => (
-              <li key={a.id}><Link to={`/appointments/${a.id}`}>{fmt(a.start, "D j M, H:i")} {a.name}</Link><span className="dim">with {a.lawyer_name}</span></li>
-            ))}</ul> : <p className="dim">None booked.</p>}</section></div>
-        <div><Overdue d={d} /><Coming d={d} title="Court dates and deadlines, next 14 days" /></div>
-      </div>
-    </>
-  );
-}
 
 // Accounts: money owed, drafts to issue, payments coming in.
 function AccountsToday({ d }) {

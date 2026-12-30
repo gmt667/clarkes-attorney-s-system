@@ -100,11 +100,6 @@ const MENUS = {
     ["My work", [["/cases", "My cases"], ["/calendar", "My calendar"], ["/appointments", "My appointments"], ["/documents", "Documents"]]],
     ["Office", [["/clients", "Clients"], ["/invoices", "Invoices"], ["/conflict-check", "Conflict check"]]],
   ],
-  secretary: [
-    [null, [["/", "Dashboard"], ["/email", "Email"]]],
-    ["Front desk", [["/appointments", "Appointments"], ["/calendar", "Calendar"], ["/clients", "Clients"], ["/website-pictures", "Website pictures"], ["/posters", "Posters"]]],
-    ["Case files", [["/cases", "Cases"], ["/documents", "Documents"], ["/conflict-check", "Conflict check"]]],
-  ],
   intern: [
     [null, [["/", "Dashboard"], ["/email", "Email"]]],
     ["My work", [["/cases", "My cases"], ["/calendar", "My calendar"], ["/clients", "Clients"], ["/documents", "Documents"]]],

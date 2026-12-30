@@ -79,7 +79,7 @@ r.get("/dashboard", async (req, res) => {
     P = params();
     out.done = (await all(`${EVENT_ROW} WHERE e.done AND e.start > now() - interval '30 days' AND ${eventVis(u, P)} ORDER BY e.start DESC LIMIT 15`, P.values)).map(e => eventFor(u, e));
   }
-  if (u.role === "secretary") {
+  if (u.role === "admin") { // the front desk
     out.week = (await all(`${APPT_ROW}
       WHERE a.status = 'confirmed' AND a.start::date > $1::date AND a.start::date <= $1::date + 7 ORDER BY a.start`, [today])).map(apptOut);
   }
