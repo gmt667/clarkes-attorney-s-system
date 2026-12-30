@@ -193,14 +193,36 @@ test("public booking", async () => {
 });
 
 test("website enquiry", async () => {
-  const a = anon();
-  const d = { name: "Visitor", phone: "0991234567", email: "v@example.com", area: "property", message: "x".repeat(4200) };
-  assert.equal((await a.post("/public/book", d)).status, 201);
-  assert.equal((await a.post("/public/book", { ...d, message: "x".repeat(4201) })).status, 400);
-  const s = await as("secretary");
-  const { requests } = (await s.get("/appointments")).body;
-  assert.equal(requests.length, 1);
-  assert.equal(requests[0].message.length, 4200);
+  const { setSenders } = await import("../notify.js");
+  const SITE = "https://clarkesattorneys.mw", mails = [];
+  setSenders({ email: { sendMail: async m => mails.push(m) } });
+  await q("UPDATE firm_settings SET booking_open = false, email = 'office@example.com' WHERE id = 1");
+  const send = (path, origin, d) => request(app).post(`/api${path}`).set("Origin", origin).set("X-Office", "1").send(d);
+  const d = { name: "Visitor", phone: "0991234567", email: "v@example.com", area: "property", subject: "Lease", message: "x".repeat(4000) };
+  try {
+    const pre = await request(app).options("/api/public/enquiry").set("Origin", SITE);
+    assert.deepEqual([pre.status, pre.headers["access-control-allow-origin"]], [204, SITE]);
+    assert.equal((await request(app).options("/api/public/enquiry").set("Origin", "https://evil.example")).headers["access-control-allow-origin"], undefined);
+    const ok = await send("/public/enquiry", SITE, d);
+    assert.deepEqual([ok.status, ok.headers["access-control-allow-origin"]], [201, SITE]);
+    assert.equal((await send("/public/enquiry", "https://evil.example", d)).status, 403);
+    // The website may use the enquiry route and nothing else.
+    for (const p of ["/public/book", "/login", "/clients"]) assert.equal((await send(p, SITE, d)).status, 403, p);
+    const bad = await send("/public/enquiry", SITE, { ...d, message: "x".repeat(4001) });
+    assert.deepEqual([bad.status, Object.keys(bad.body.errors)], [400, ["message"]]);
+    assert.equal((await send("/public/enquiry", SITE, { ...d, website: "spam" })).status, 201);
+    const s = await as("secretary");
+    const { requests } = (await s.get("/appointments")).body;
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].message, `Subject: Lease\n\n${d.message}`);
+    // Staff can save it, long message and all.
+    const { id } = requests[0];
+    assert.equal((await s.put(`/appointments/${id}`, { ...requests[0], status: "cancelled" })).status, 200);
+    assert.deepEqual(mails.map(m => [m.to, m.subject]), [["office@example.com", "Website enquiry: Lease"]]);
+  } finally {
+    setSenders();
+    await q("UPDATE firm_settings SET booking_open = true WHERE id = 1");
+  }
 });
 
 test("invoice life", async () => {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router";
 import { api, post } from "./api.js";
 import { Session, Flash, NotFound, useSession } from "./ui.jsx";
+import { InstallLink, InstallOffer } from "./install.jsx";
 import { Login, Password, Forgot, Reset } from "./pages/auth.jsx";
 import { Dashboard, Search, Conflicts } from "./pages/home.jsx";
 import { ClientList, ClientDetail, ClientForm } from "./pages/clients.jsx";
@@ -122,6 +123,7 @@ function Shell() {
             </nav>
             <div className="me"><strong>{user.name}</strong><span>{user.role_label}</span>
               <Link to="/password">Change password</Link>
+              <InstallLink />
               <button className="link" type="button" onClick={signOut}>Sign out</button></div>
           </div>
         </header>
@@ -131,6 +133,7 @@ function Shell() {
               aria-label="Search clients, cases and invoices" placeholder="Search clients, cases, invoices" />
             <button className="btn quiet">Search</button>
           </form>}
+          <InstallOffer />
           <Flash />
           <Outlet />
         </main>

@@ -17,6 +17,8 @@ export const config = {
   PORT: Number(env.PORT || 8000),
   HOST: env.HOST || "127.0.0.1",
   ALLOWED_HOSTS: (env.ALLOWED_HOSTS || "localhost,127.0.0.1").split(",").map(h => h.trim().toLowerCase()).filter(Boolean),
+  // The firm's website. Its contact form sends enquiries here from these addresses.
+  WEBSITE_ORIGINS: (env.WEBSITE_ORIGINS || "https://clarkesattorneys.mw,https://www.clarkesattorneys.mw").split(",").map(o => o.trim().toLowerCase().replace(/\/+$/, "")).filter(Boolean),
   EMAIL_HOST: env.EMAIL_HOST || "",
   EMAIL_PORT: Number(env.EMAIL_PORT || 587),
   EMAIL_HOST_USER: env.EMAIL_HOST_USER || "",

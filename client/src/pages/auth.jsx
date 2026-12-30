@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { api, post } from "../api.js";
+import { InstallOffer } from "../install.jsx";
 import { Fields, Head, useForm, useGo, useSession } from "../ui.jsx";
 
-export function Public({ title, watermark, children }) {
+export function Public({ title, watermark, below, children }) {
   const { firm } = useSession();
   useEffect(() => { document.title = `${title} | ${firm?.name || "Clarkes Attorneys"}`; }, [title, firm]);
-  return <div className="public"><main><p className="brand"><img src="/logo-full-dark.svg" alt={firm?.name || "Clarkes Attorneys"} width="300" height="80" /></p><div className={`card${watermark ? " watermark" : ""}`}>{children}</div></main></div>;
+  return <div className="public"><main><p className="brand"><img src="/logo-full-dark.svg" alt={firm?.name || "Clarkes Attorneys"} width="300" height="80" /></p><div className={`card${watermark ? " watermark" : ""}`}>{children}</div>{below}</main></div>;
 }
 
 /** Only sends people back to a page of this site. */
@@ -24,7 +25,7 @@ export function Login() {
     navigate(r.user.must_change_password ? "/password" : safeNext(params.get("next")), { replace: true });
   });
   return (
-    <Public title="Sign in" watermark>
+    <Public title="Sign in" watermark below={<InstallOffer />}>
       <h1>Sign in</h1>
       <form className="stack" onSubmit={submit} noValidate>
         <Fields values={form.values} set={form.set} errors={form.errors} spec={[

@@ -149,11 +149,16 @@ Backups contain confidential files. Copy them off the server and keep them encry
 
 Stop the system. Run `pg_restore --clean --dbname <DATABASE_URL> office.dump` from the backup folder, and copy its `documents` folder to `data/documents`. Start again.
 
+## Install it as an app
+
+The sign-in page and the top of the system offer **Install** or **Not now**. It works on Windows, Mac, Linux, Chromebook, Android, iPhone and iPad. Chrome and Edge open their own install window; Safari and Firefox show the steps to follow. After "Not now", **Install the app** stays in the menu under the person's name. The app is this website in its own window, so it needs internet and is always up to date. The offer needs the https address.
+
 ## Link it to the website
 
-The website's code is in the `clarkes-attoney-s` repository. Its consultation buttons open `https://<office address>/book`, and its contact form also sends each enquiry here. Both appear on the Appointments page for the office to confirm by phone.
+The website's code is in the `clarkes-attoney-s` repository. Its consultation buttons open `https://<office address>/book`, and its contact form sends each enquiry here from the visitor's browser. Both appear on the Appointments page for the office to answer.
 
-The website uses the same public address as the booking page (`POST /api/public/book`), so it can add requests and nothing else, and needs no password. If online requests are turned off in Settings, or this system is down, contact form enquiries still arrive by email.
+- The contact form uses `POST /api/public/enquiry`. It can only add an enquiry, and is accepted only from the addresses in `WEBSITE_ORIGINS` in `.env` (already set to the firm's website). It stays open when online booking is turned off.
+- If `.env` has an email account, each enquiry is also emailed to the firm's address in Settings.
 
 ## Not included
 

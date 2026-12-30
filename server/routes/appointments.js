@@ -4,6 +4,7 @@ import { Form, Invalid, notFound, toId } from "../check.js";
 import { allow, apptVis, apptOut, lawyerOptions, clientOptions } from "../access.js";
 import { AREAS, APPT_STATUS, label } from "../../shared/choices.js";
 import { fmt, fromLocal, localDate } from "../../shared/time.js";
+import { canEmail, sendEmail } from "../notify.js";
 
 const r = express.Router();
 export default r;
@@ -119,14 +120,40 @@ publicRoutes.post("/book", async (req, res) => {
   f.email("email");
   f.choice("area", AREAS, { def: "other" });
   f.date("preferred", { required: false });
-  f.str("message", { max: MAX_MESSAGE });
+  f.str("message", { max: 1000 });
   if (f.data.preferred && f.data.preferred < localDate()) f.err("preferred", "Choose today or a later date.");
   const d = f.done();
   if (String(req.body.website || "")) return res.status(201).json({ ok: true }); // hidden trap for spam robots
+  await addRequest(d);
+  res.status(201).json({ ok: true });
+});
+
+/** The website's contact form. It is open even when online booking is closed. */
+publicRoutes.post("/enquiry", async (req, res) => {
+  const f = new Form(req.body);
+  f.str("name", { max: 160, required: true });
+  f.str("phone", { max: 40, required: true });
+  f.email("email");
+  f.str("subject", { max: 160, required: true });
+  f.choice("area", AREAS, { def: "other" });
+  f.str("message", { max: 4000, required: true });
+  const d = f.done();
+  if (String(req.body.website || "")) return res.status(201).json({ ok: true });
+  await addRequest({ ...d, preferred: null, message: `Subject: ${d.subject}\n\n${d.message}` });
+  res.status(201).json({ ok: true });
+  // It is already on the Appointments page, so a problem with email does not lose it.
+  if (canEmail()) {
+    const { email } = await one("SELECT email FROM firm_settings WHERE id = 1");
+    if (email) await sendEmail(email, `Website enquiry: ${d.subject}`,
+      `${d.name}\nPhone: ${d.phone}\nEmail: ${d.email || "not given"}\nAbout: ${label(AREAS, d.area)}\n\n${d.message}\n\nThis enquiry is also on the Appointments page of the office system.`)
+      .catch(e => console.error("Website enquiry email not sent:", e.message));
+  }
+});
+
+async function addRequest(d) {
   const recent = await one(`SELECT COUNT(*) AS n, COUNT(*) FILTER (WHERE phone = $1) AS same FROM appointments
     WHERE from_website AND created_at >= now() - interval '1 hour'`, [d.phone]);
   if (recent.same >= 3 || recent.n >= 40) throw new Invalid({ _: "We have received many requests. Please call the office instead." });
   await q(`INSERT INTO appointments (name, phone, email, area, preferred, message, status, from_website)
     VALUES ($1, $2, $3, $4, $5, $6, 'requested', true)`, [d.name, d.phone, d.email, d.area, d.preferred, d.message]);
-  res.status(201).json({ ok: true });
-});
+}

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import express from "express";
 import { config, ROOT } from "./config.js";
-import { sessions, loadUser, guard, authRoutes } from "./auth.js";
+import { sessions, loadUser, guard, websiteCors, authRoutes } from "./auth.js";
 import { HttpError } from "./check.js";
 import home from "./routes/home.js";
 import clients from "./routes/clients.js";
@@ -35,6 +35,7 @@ export function createApp() {
 
   const api = express.Router();
   api.use((req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
+  api.use("/public/enquiry", websiteCors);
   api.use(express.json({ limit: "6mb" })); // spreadsheets and long letters
   api.use(sessions(), loadUser, guard);
   api.use(authRoutes);

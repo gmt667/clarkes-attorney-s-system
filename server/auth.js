@@ -46,9 +46,20 @@ export async function loadUser(req, res, next) {
   next();
 }
 
-const OPEN = new Set(["/login", "/logout", "/me", "/public/firm", "/public/book", "/public/forgot", "/public/reset"]);
+const OPEN = new Set(["/login", "/logout", "/me", "/public/firm", "/public/book", "/public/enquiry", "/public/forgot", "/public/reset"]);
 const OPEN_PREFIX = ["/public/reset/"];
 const PASSWORD_ONLY = new Set(["/me", "/password", "/logout"]);
+
+/** Lets pages on the firm's website send the contact form here. No other route answers another site. */
+export function websiteCors(req, res, next) {
+  res.vary("Origin");
+  const origin = String(req.get("origin") || "").toLowerCase();
+  req.fromWebsite = config.WEBSITE_ORIGINS.includes(origin);
+  if (req.fromWebsite) res.set("Access-Control-Allow-Origin", origin);
+  if (req.method !== "OPTIONS") return next();
+  if (req.fromWebsite) res.set({ "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "Content-Type, X-Office", "Access-Control-Max-Age": "3600" });
+  res.sendStatus(204);
+}
 
 /**
  * Every API route needs a signed-in person unless it is listed in OPEN, so a new route
@@ -57,7 +68,7 @@ const PASSWORD_ONLY = new Set(["/me", "/password", "/logout"]);
 export function guard(req, res, next) {
   if (!["GET", "HEAD"].includes(req.method)) {
     const origin = req.get("origin");
-    if (req.get("x-office") !== "1" || (origin && new URL(origin).host !== req.host))
+    if (req.get("x-office") !== "1" || (origin && !req.fromWebsite && new URL(origin).host !== req.host))
       return next(new HttpError(403, "This request did not come from the office system."));
   }
   if (OPEN.has(req.path) || OPEN_PREFIX.some(p => req.path.startsWith(p))) return next();
