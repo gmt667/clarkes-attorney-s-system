@@ -1,4 +1,4 @@
-// Creates the administrator (the Managing Partner) if there is no active partner yet.
+// Creates the first account (the Managing Partner, who can also administer) if there is no active partner yet.
 // Everyone else is added by the administrator on the Staff page.
 // The starting password is made at random and shown once, here; the administrator must choose their own
 // at first sign-in. Usage: npm run create-admin

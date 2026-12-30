@@ -11,7 +11,7 @@ export function Dashboard() {
   const state = useLoad("/dashboard");
   const { reload } = state;
   useEffect(() => { window.addEventListener("office-news", reload); return () => window.removeEventListener("office-news", reload); }, [reload]);
-  const Page = { partner: PartnerToday, lawyer: LawyerToday, secretary: SecretaryToday, accounts: AccountsToday, intern: InternToday, process: TasksToday, logistics: TasksToday }[u.role];
+  const Page = { partner: PartnerToday, admin: AdminToday, lawyer: LawyerToday, secretary: SecretaryToday, accounts: AccountsToday, intern: InternToday, process: TasksToday, logistics: TasksToday }[u.role];
   return <Loaded state={state}>{d => <Page d={d} />}</Loaded>;
 }
 
@@ -38,6 +38,18 @@ const LateInvoices = ({ d }) => d.late?.length > 0 && (
 );
 const Fig = ({ to, value, text }) => <p><Link to={to}><b>{value}</b> {text}</Link></p>;
 
+const ForgottenPasswords = ({ d }) => d.reset_requests.length > 0 && <section className="card alert"><h2>Forgotten passwords to sort out</h2>
+  <p className="dim">These people asked for a new password, but no email or text message could be sent. Phone them to check it was them,
+    then open their name and set a temporary password.</p>
+  <ul className="plain">{d.reset_requests.map(r => (
+    <li key={r.id}><Link to={`/staff/${r.id}`}>{r.name}</Link><span className="dim">{r.phone || "No phone on file"}, {r.email}, asked {fmt(r.created_at, "j M, H:i")}</span></li>
+  ))}</ul></section>;
+const RecentActivity = ({ d }) => (
+  <section className="card"><h2>Recent activity</h2><ul className="plain">{d.activity.map((a, i) => (
+            <li key={i}>{a.action}<span className="dim">{a.who || "System"}, {fmt(a.at, "j M, H:i")}</span></li>
+          ))}</ul><p><Link to="/activity">Full activity log</Link></p></section>
+);
+
 // Partner: the whole firm at a glance, who is carrying what, and recent activity.
 function PartnerToday({ d }) {
   const f = d.figures;
@@ -54,12 +66,7 @@ function PartnerToday({ d }) {
         <Fig to="/cases?status=all" value={f.new_cases} text="cases opened this month" />
         <Fig to="/clients" value={f.new_clients} text="new clients this month" />
       </section>
-      {d.reset_requests.length > 0 && <section className="card alert"><h2>Forgotten passwords to sort out</h2>
-        <p className="dim">These people asked for a new password, but no email or text message could be sent. Phone them to check it was them,
-          then open their name and set a temporary password.</p>
-        <ul className="plain">{d.reset_requests.map(r => (
-          <li key={r.id}><Link to={`/staff/${r.id}`}>{r.name}</Link><span className="dim">{r.phone || "No phone on file"}, {r.email}, asked {fmt(r.created_at, "j M, H:i")}</span></li>
-        ))}</ul></section>}
+      <ForgottenPasswords d={d} />
       <Overdue d={d} />
       <section className="card workload"><h2>Lawyers' workload</h2><div className="scroll"><table>
         <thead><tr><th>Lawyer</th><th className="n">Open cases led</th><th className="n">Dates in next 14 days</th><th className="n">Past dates, no outcome</th></tr></thead>
@@ -69,9 +76,7 @@ function PartnerToday({ d }) {
       <div className="cols">
         <div><Coming d={d} /><LateInvoices d={d} /></div>
         <div><Requests d={d} /><TodayAppointments d={d} />
-          <section className="card"><h2>Recent activity</h2><ul className="plain">{d.activity.map((a, i) => (
-            <li key={i}>{a.action}<span className="dim">{a.who || "System"}, {fmt(a.at, "j M, H:i")}</span></li>
-          ))}</ul><p><Link to="/activity">Full activity log</Link></p></section></div>
+          <RecentActivity d={d} /></div>
       </div>
     </>
   );
@@ -128,6 +133,40 @@ function TasksToday({ d }) {
   );
 }
 
+const Week = ({ d }) => (
+  <section className="card"><h2>Appointments in the next 7 days</h2>
+            {d.week.length ? <ul className="plain">{d.week.map(a => (
+              <li key={a.id}><Link to={`/appointments/${a.id}`}>{fmt(a.start, "D j M, H:i")} {a.name}</Link><span className="dim">with {a.lawyer_name}</span></li>
+            ))}</ul> : <p className="dim">None booked.</p>}</section>
+);
+
+// Administrator: runs the office, not a lawyer. Staff accounts, enquiries and the website; no cases or invoices.
+function AdminToday({ d }) {
+  const count = role => Number(d.staff.find(s => s.role === role)?.n || 0);
+  const total = d.staff.reduce((n, s) => n + Number(s.n), 0);
+  return (
+    <>
+      <Head title="Dashboard" sub={fmt(d.today, "l j F Y")}>
+        <Link className="btn" to="/staff/new">New staff account</Link><Link className="btn quiet" to="/staff">Staff</Link><PostPicture />
+      </Head>
+      <section className="card figures grid">
+        <Fig to="/staff" value={total} text={`staff account${total === 1 ? "" : "s"}`} />
+        <Fig to="/staff" value={count("lawyer") + count("partner")} text="lawyers and partners" />
+        <Fig to="/appointments" value={d.requests.length} text="enquiries waiting" />
+        <Fig to="/appointments" value={d.appointments.length} text="appointments today" />
+      </section>
+      <ForgottenPasswords d={d} />
+      <div className="cols">
+        <div><Requests d={d} /><TodayAppointments d={d} /><Week d={d} /></div>
+        <div>
+          {d.never.length > 0 && <section className="card"><h2>Have not signed in yet</h2><ul className="plain">{d.never.map(s => <li key={s.id}><Link to={`/staff/${s.id}`}>{s.name}</Link></li>)}</ul></section>}
+          <RecentActivity d={d} />
+        </div>
+      </div>
+    </>
+  );
+}
+
 // Secretary / reception: the front desk. Requests to answer, who is coming in, and the firm's dates.
 function SecretaryToday({ d }) {
   return (
@@ -142,10 +181,7 @@ function SecretaryToday({ d }) {
           <td>{a.area_label}</td><td>{fmt(a.created_at, "j M, H:i")}</td></tr>)}</tbody></table></div></section>}
       <div className="cols">
         <div><TodayAppointments d={d} />
-          <section className="card"><h2>Appointments in the next 7 days</h2>
-            {d.week.length ? <ul className="plain">{d.week.map(a => (
-              <li key={a.id}><Link to={`/appointments/${a.id}`}>{fmt(a.start, "D j M, H:i")} {a.name}</Link><span className="dim">with {a.lawyer_name}</span></li>
-            ))}</ul> : <p className="dim">None booked.</p>}</section></div>
+          <Week d={d} /></div>
         <div><Overdue d={d} /><Coming d={d} title="Court dates and deadlines, next 14 days" /></div>
       </div>
     </>

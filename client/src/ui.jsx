@@ -35,7 +35,7 @@ export function Loaded({ state, children }) {
 
 export function Denied() {
   const u = useUser();
-  return <><Head title="You do not have access to this page" /><p>Your role is {u?.role_label}. Ask a partner if you need this page for your work.</p></>;
+  return <><Head title="You do not have access to this page" /><p>Your role is {u?.role_label}. Ask the administrator or a partner if you need this page for your work.</p></>;
 }
 export function NotFound() {
   return <><Head title="Not found" /><p>This page does not exist, or you do not have access to it.</p></>;

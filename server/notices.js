@@ -17,9 +17,9 @@ export async function tell(userIds, { key, title, body = "", url = "/" }) {
     ON CONFLICT (user_id, key) DO NOTHING`, [ids, key, title.slice(0, 200), body.slice(0, 400), url]);
 }
 
-/** New requests from the website go to reception and the partners. */
+/** New requests from the website go to reception, the administrator and the partners. */
 export async function tellFrontDesk(notice) {
-  const people = await all("SELECT id FROM users WHERE is_active AND role IN ('partner', 'secretary')");
+  const people = await all("SELECT id FROM users WHERE is_active AND role IN ('partner', 'admin', 'secretary')");
   await tell(people.map(p => p.id), notice);
 }
 
@@ -51,7 +51,7 @@ async function remind(u) {
       else if (!desk) await add(`appointment:${a.id}:${at}:soon`, `Appointment on ${fmt(a.start, "D j M, H:i")}`, body, `/appointments/${a.id}`);
     }
   }
-  if (["partner", "secretary"].includes(u.role)) {
+  if (["partner", "admin", "secretary"].includes(u.role)) {
     const { n } = await one("SELECT COUNT(*) AS n FROM appointments WHERE status = 'requested' AND created_at < now() - interval '1 day'");
     if (n) await add(`waiting:${today}`, `${plural(n, "enquiry").replace("enquirys", "enquiries")} waiting more than a day`, "Phone them, then confirm or cancel the request.", "/appointments");
   }

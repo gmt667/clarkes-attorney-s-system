@@ -82,6 +82,11 @@ const MENUS = {
     ["Firm", [["/cases", "Cases"], ["/clients", "Clients"], ["/calendar", "Calendar"], ["/appointments", "Appointments"], ["/invoices", "Invoices"], ["/documents", "Documents"], ["/conflict-check", "Conflict check"]]],
     ["Administration", [["/staff", "Staff"], ["/website-pictures", "Website pictures"], ["/posters", "Posters"], ["/activity", "Activity log"], ["/settings", "Settings"]]],
   ],
+  admin: [
+    [null, [["/", "Dashboard"]]],
+    ["Administration", [["/staff", "Staff"], ["/activity", "Activity log"], ["/settings", "Settings"]]],
+    ["Office", [["/appointments", "Enquiries and appointments"], ["/documents", "Firm documents"], ["/website-pictures", "Website pictures"], ["/posters", "Posters"]]],
+  ],
   lawyer: [
     [null, [["/", "Dashboard"]]],
     ["My work", [["/cases", "My cases"], ["/calendar", "My calendar"], ["/appointments", "My appointments"], ["/documents", "Documents"]]],

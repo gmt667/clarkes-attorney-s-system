@@ -1,7 +1,8 @@
 // Choices and role rules used by both the server and the React pages.
 
 export const ROLES = [
-  ["partner", "Partner / administrator"],
+  ["partner", "Partner"],
+  ["admin", "Administrator"],
   ["lawyer", "Lawyer"],
   ["secretary", "Secretary / reception"],
   ["accounts", "Accounts"],
@@ -33,18 +34,20 @@ export function abilities(role) {
   const legal = ["partner", "lawyer", "secretary"].includes(role);
   return {
     isPartner: role === "partner",
+    administers: ["partner", "admin"].includes(role), // staff accounts, settings and the activity log
     seesAllMatters: ["partner", "secretary", "accounts"].includes(role),
+    noCases: ["admin", "process", "logistics"].includes(role), // never opens a case or a client's record
     tasksOnly: ["process", "logistics"].includes(role), // sees only the tasks given to them: no cases, clients or documents
     seesCaseWork: legal || role === "intern", // notes, documents, dates; an intern only on cases they are added to
     editsCases: legal,
     managesClients: legal || role === "accounts",
-    seesDates: role !== "accounts",
+    seesDates: !["accounts", "admin"].includes(role),
     managesDates: legal, // others can only record the outcome of what is assigned to them
     usesDocuments: !["process", "logistics"].includes(role),
     seesInvoices: ["partner", "lawyer", "accounts"].includes(role),
     managesInvoices: ["partner", "accounts"].includes(role),
-    seesAppointments: legal,
-    postsToWebsite: ["partner", "secretary"].includes(role),
+    seesAppointments: legal || role === "admin",
+    postsToWebsite: ["partner", "admin", "secretary"].includes(role),
   };
 }
 

@@ -1,4 +1,4 @@
-// Partners only: staff accounts, firm settings and the activity log.
+// The administrator and partners: staff accounts, firm settings and the activity log.
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { del, post, put } from "../api.js";
@@ -19,7 +19,8 @@ export function StaffList() {
         </table></div></div>
       )}</Loaded>
       <section className="card"><h2>What each role can do</h2><dl className="long">
-        <div><dt>Partner / administrator</dt><dd>Everything, including staff accounts, settings and the activity log. Sees the whole firm on the Dashboard.</dd></div>
+        <div><dt>Partner</dt><dd>A lawyer who sees everything: all cases and invoices, staff accounts, settings and the activity log.</dd></div>
+        <div><dt>Administrator</dt><dd>Runs the office and is not a lawyer. Staff accounts, settings, office lines in the activity log, enquiries and appointments, firm documents, website pictures and posters. No cases, clients, court dates or invoices, and cannot change a partner's account.</dd></div>
         <div><dt>Lawyer</dt><dd>Only the cases they lead or are on the team for, and their own appointments. Can see the invoices for those cases.</dd></div>
         <div><dt>Secretary / reception</dt><dd>All cases, dates, documents and appointments. Answers appointment requests. No invoices.</dd></div>
         <div><dt>Accounts</dt><dd>Clients, basic case details, invoices and payments. No notes, documents or dates.</dd></div>
@@ -48,7 +49,7 @@ function makePassword() {
 
 function StaffFormBody({ id, initial }) {
   const go = useGo(), navigate = useNavigate();
-  const { reload, company_domain: domain = "clarkesattorneys.mw" } = useSession();
+  const { user, reload, company_domain: domain = "clarkesattorneys.mw" } = useSession();
   const form = useForm(initial);
   const [handover, setHandover] = useState(null);
   const [userTouched, setUserTouched] = useState(Boolean(id));
@@ -65,6 +66,10 @@ function StaffFormBody({ id, initial }) {
     else go("/staff", "Staff account saved.");
   });
   if (handover) return <Handover h={handover} />;
+  if (initial.locked) return (
+    <><Head title={initial.name}><Link className="btn quiet" to="/staff">Back to staff</Link></Head>
+      <p className="msg info">This is a partner's account. Only a partner can change it or reset its password.</p></>
+  );
   return (
     <>
       <Head title={id ? "Edit staff account" : "New staff account"} />
@@ -74,7 +79,7 @@ function StaffFormBody({ id, initial }) {
         <Fields values={form.values} set={set} errors={form.errors} spec={[
           { name: "first_name", label: "First name", required: true },
           { name: "last_name", label: "Last name" },
-          { name: "role", label: "Role", type: "select", options: opts(ROLES), required: true, noBlank: true,
+          { name: "role", label: "Role", type: "select", options: opts(ROLES.filter(x => x[0] !== "partner" || user.can.isPartner)), required: true, noBlank: true,
             help: "Decides what they can see and do. See \"What each role can do\" on the Staff page." },
           { name: "email", label: "Company email", type: "email", required: true, autoComplete: "off",
             help: `Must end in @${domain}. Court date and appointment reminders go here.` },

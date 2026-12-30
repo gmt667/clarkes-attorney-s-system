@@ -82,11 +82,11 @@ export function Forgot() {
         {sent.email && sent.sms ? "a reset link to the company email and a 6-digit code by text message to the phone number on your account"
           : sent.email ? "a reset link to the company email on your account"
           : sent.sms ? "a 6-digit code by text message to the phone number on your account"
-          : "your request to the partners"}.</p>
+          : "your request to the administrator"}.</p>
       {sent.sms && <p><Link className="btn" to={`/reset?who=${encodeURIComponent(form.values.who)}`}>I have a code</Link></p>}
       <p className="dim">{sent.email || sent.sms
-        ? "The link and the code work for 30 minutes. Nothing arrived? A partner can set a temporary password for you."
-        : "The system cannot send email or text messages yet, so a partner will phone you on the number on your account and give you a temporary password."}</p>
+        ? "The link and the code work for 30 minutes. Nothing arrived? The administrator can set a temporary password for you."
+        : "The system cannot send email or text messages yet, so the administrator will phone you on the number on your account and give you a temporary password."}</p>
       <p><Link to="/login">Back to sign in</Link></p>
     </Public>
   );

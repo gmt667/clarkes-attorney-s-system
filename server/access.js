@@ -10,13 +10,13 @@ export const allow = ability => (req, res, next) => (req.user.can[ability] ? nex
 
 // Each returns an SQL condition. P collects the parameters (see params in db.js).
 export function matterVis(u, a, P) {
-  if (u.can.tasksOnly) return "FALSE";
+  if (u.can.noCases) return "FALSE";
   if (u.can.seesAllMatters) return "TRUE";
   const id = P(u.id);
   return `(${a}.lead_id = ${id} OR EXISTS (SELECT 1 FROM matter_team t WHERE t.matter_id = ${a}.id AND t.user_id = ${id}))`;
 }
 export function clientVis(u, a, P) {
-  if (u.can.tasksOnly) return "FALSE";
+  if (u.can.noCases) return "FALSE";
   if (u.can.seesAllMatters) return "TRUE";
   return `(${a}.created_by = ${P(u.id)} OR EXISTS (SELECT 1 FROM matters vm WHERE vm.client_id = ${a}.id AND ${matterVis(u, "vm", P)}))`;
 }
@@ -28,8 +28,15 @@ export function eventVis(u, P) {
 /** For invoices; the query must join matters as `m`. */
 export const invoiceVis = (u, P) => (u.can.seesInvoices ? matterVis(u, "m", P) : "FALSE");
 export function apptVis(u, a, P) {
-  if (["partner", "secretary"].includes(u.role)) return "TRUE";
+  if (["partner", "admin", "secretary"].includes(u.role)) return "TRUE";
   return u.role === "lawyer" ? `${a}.lawyer_id = ${P(u.id)}` : "FALSE";
+}
+
+/** For the activity log as `a`. The log names clients, cases and documents, so the administrator reads only the lines about
+ *  office work and their own. Listed by what is allowed: a new kind of line stays hidden from them until it is added here. */
+export function activityVis(u, P) {
+  if (!u.can.noCases) return "TRUE";
+  return `(a.user_id = ${P(u.id)} OR a.action ~ '^((Added|Edited|Suspended|Reactivated|Deleted) staff account |Reset the password of staff account |Created administrator account |Changed firm settings|(Posted|Changed|Removed) the picture |Saved appointment for |Reset own password|Asked for a password reset)')`;
 }
 
 // Shared row shapes for lists.
@@ -68,7 +75,7 @@ export const teamOptions = current => {
        ORDER BY first_name, last_name, username`);
 };
 export const peopleOptions = current =>
-  all(`SELECT id, uname(u) AS name FROM users u WHERE (is_active AND role <> 'accounts')${keep(current)} ORDER BY first_name, last_name, username`);
+  all(`SELECT id, uname(u) AS name FROM users u WHERE (is_active AND role NOT IN ('accounts', 'admin'))${keep(current)} ORDER BY first_name, last_name, username`);
 export function clientOptions(u, current) {
   const P = params();
   return all(`SELECT c.id, c.name FROM clients c WHERE ${clientVis(u, "c", P)}${keep(current, "c.id")} ORDER BY c.name`, P.values);
