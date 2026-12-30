@@ -71,6 +71,9 @@ rm -rf "$T/site/.git"
 ( cd "$T/site" && find . -type d -exec chmod 755 {} + && find . -type f -exec chmod 644 {} + && tar -cf - . ) | tar -xpf - -C "$WEB" --no-overwrite-dir
 rm -rf "$T"; echo "Website files copied. The .htaccess file was not changed."
 
+# The web server in front (NGINX) keeps its own copies of pages for a while
+if command -v uapi >/dev/null; then uapi NginxCaching clear_cache >/dev/null 2>&1 || echo "NOTE: clear the cache in cPanel, or old pages may show for an hour."; fi
+
 say "Does the system open?"
 for _ in 1 2 3 4 5 6; do CODE=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "$CHECK" || true); [ "$CODE" = 200 ] && break; sleep 3; done
 [ "$CODE" = 200 ] || stop "the sign-in page answers $CODE. The backup from before the update is $B.tar (old version $OLD)."
