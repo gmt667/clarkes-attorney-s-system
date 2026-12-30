@@ -274,6 +274,9 @@ CREATE TABLE IF NOT EXISTS backup_codes (
   PRIMARY KEY (user_id, code_hash)
 );
 
+-- Each person's own settings: look, text size, first page, quiet hours. See PREFS in shared/choices.js.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS prefs jsonb NOT NULL DEFAULT '{}';
+
 -- When each person last opened each page, for the "used before you" line.
 CREATE TABLE IF NOT EXISTS page_visits (
   page varchar(60) NOT NULL,

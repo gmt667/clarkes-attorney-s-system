@@ -1,0 +1,47 @@
+// "My settings": what each person may change about their own account and screen. Never anyone else's.
+import express from "express";
+import bcrypt from "bcryptjs";
+import { one, q, log } from "./db.js";
+import { Form, Invalid, REQUIRED } from "./check.js";
+import { PREFS, prefsOf } from "../shared/choices.js";
+
+const r = express.Router();
+export default r;
+
+r.get("/my-settings", async (req, res) => {
+  const u = await one("SELECT username, email, phone, last_login FROM users WHERE id = $1", [req.user.id]);
+  const { n } = await one("SELECT COUNT(*) AS n FROM session WHERE sess->>'uid' = $1 AND sid <> $2 AND expire > now()", [String(req.user.id), req.sessionID]);
+  res.json({ me: { ...u, name: req.user.name, role_label: req.user.role_label }, elsewhere: n });
+});
+
+r.put("/my-settings", async (req, res) => {
+  const f = new Form(req.body);
+  for (const k in PREFS) f.choice(k, PREFS[k]);
+  const d = f.done();
+  const quiet = req.body.quiet === true, wanted = { ...d, quiet, quiet_from: String(req.body.quiet_from || ""), quiet_to: String(req.body.quiet_to || "") };
+  const prefs = prefsOf(wanted);
+  if (quiet) for (const k of ["quiet_from", "quiet_to"]) if (prefs[k] !== wanted[k]) throw new Invalid({ [k]: "Enter a time, for example 20:00." });
+  await q("UPDATE users SET prefs = $1 WHERE id = $2", [prefs, req.user.id]);
+  res.json({ prefs });
+});
+
+/** Password reset codes go to this number, so changing it needs the password. */
+r.put("/my-settings/phone", async (req, res) => {
+  const f = new Form(req.body);
+  const phone = f.str("phone", { max: 30 }), digits = phone.replace(/\D/g, "").length;
+  if (phone && (digits < 9 || digits > 15 || /[^\d\s+()-]/.test(phone))) f.err("phone", "Enter a phone number, for example +265 999 123 456.");
+  const pw = String(req.body.password || "");
+  if (!pw) f.err("password", REQUIRED);
+  f.done();
+  const u = await one("SELECT password FROM users WHERE id = $1", [req.user.id]);
+  if (!(await bcrypt.compare(pw, u.password))) throw new Invalid({ password: "That is not your password." });
+  await q("UPDATE users SET phone = $1 WHERE id = $2", [phone, req.user.id]);
+  await log(req.user.id, "Changed own phone number");
+  res.json({ phone });
+});
+
+r.post("/my-settings/sign-out-others", async (req, res) => {
+  const { rowCount } = await q("DELETE FROM session WHERE sess->>'uid' = $1 AND sid <> $2", [String(req.user.id), req.sessionID]);
+  await log(req.user.id, "Signed out own other devices");
+  res.json({ ended: rowCount });
+});

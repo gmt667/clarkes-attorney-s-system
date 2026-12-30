@@ -22,7 +22,7 @@ config.ALLOWED_HOSTS = ["127.0.0.1"];
 const { migrate } = await import("../scripts/migrate.js");
 const { default: request } = await import("supertest");
 const { createApp } = await import("../app.js");
-const { abilities } = await import("../../shared/choices.js");
+const { abilities, prefsOf, isQuiet } = await import("../../shared/choices.js");
 const { pool, one, q, nextNumber } = await import("../db.js");
 const { hashPassword } = await import("../auth.js");
 const { totp, base32 } = await import("../twofactor.js");
@@ -165,6 +165,42 @@ test("each page says who used it before, only to people who may open it", async 
   await q("INSERT INTO page_visits (page, user_id) VALUES ('/cases', $1)", [extra.id]);
   await q("INSERT INTO notices (user_id, key, title) VALUES ($1, 'k', 't')", [extra.id]);
   assert.equal((await p.raw("delete", `/staff/${extra.id}`)).status, 200);
+});
+
+test("everyone has their own settings, and changes only their own", async () => {
+  const PREF = { theme: "dark", text: "large", rows: "compact", start: "/calendar", quiet: true, quiet_from: "19:30", quiet_to: "06:00" };
+  await q("INSERT INTO users (username, first_name, role, email, password) SELECT 'int', 'int', 'intern', 'int@example.com', password FROM users WHERE username = 'pat'");
+  U.intern = await one("SELECT * FROM users WHERE username = 'int'");
+  for (const who of ["partner", "lawyer", "secretary", "accounts", "intern"]) {
+    const s = await as(who);
+    assert.equal((await s.get("/me")).body.user.prefs.theme, "light");
+    assert.equal((await s.put("/my-settings", { ...PREF, role: "partner", id: U.partner.id })).status, 200, who);
+    const { user } = (await s.get("/me")).body;
+    assert.deepEqual(user.prefs, PREF);
+    assert.equal(user.role, U[who].role);
+  }
+  const s = await as("lawyer"), s2 = await as("lawyer"), o = await as("other");
+  assert.equal((await o.get("/me")).body.user.prefs.theme, "light");
+  assert.ok((await s.put("/my-settings", { ...PREF, theme: "pink" })).body.errors.theme);
+  assert.ok((await s.put("/my-settings", { ...PREF, start: "//evil.example" })).body.errors.start);
+  assert.ok((await s.put("/my-settings", { ...PREF, quiet_to: "25:00" })).body.errors.quiet_to);
+  const { me } = (await s.get("/my-settings")).body;
+  assert.deepEqual([me.username, me.password], ["law", undefined]);
+  // The phone number needs the password, because reset codes go to it.
+  assert.ok((await s.put("/my-settings/phone", { phone: "+265 999 123 456" })).body.errors.password);
+  assert.ok((await s.put("/my-settings/phone", { phone: "+265 999 123 456", password: "wrong" })).body.errors.password);
+  assert.ok((await s.put("/my-settings/phone", { phone: "abc", password: PW })).body.errors.phone);
+  assert.equal((await s.put("/my-settings/phone", { phone: "+265 999 123 456", password: PW })).status, 200);
+  // Signs out this person elsewhere, and nobody else.
+  assert.ok((await s.get("/my-settings")).body.elsewhere >= 1);
+  assert.equal((await s.post("/my-settings/sign-out-others")).status, 200);
+  assert.equal((await s2.get("/clients")).status, 401);
+  assert.deepEqual([(await s.get("/clients")).status, (await o.get("/clients")).status], [200, 200]);
+  assert.equal((await s.get("/my-settings")).body.elsewhere, 0);
+  assert.equal((await anon().get("/my-settings")).status, 401);
+  const night = prefsOf(PREF), day = prefsOf({ quiet: true, quiet_from: "12:00", quiet_to: "13:00" });
+  assert.deepEqual(["19:29", "19:30", "23:59", "05:59", "06:00"].map(t => isQuiet(night, t)), [false, true, true, true, false]);
+  assert.deepEqual([isQuiet(day, "12:30"), isQuiet(day, "13:00"), isQuiet(prefsOf({}), "23:00")], [true, false, false]);
 });
 
 test("changes need the office header", async () => {

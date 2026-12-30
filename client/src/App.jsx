@@ -14,6 +14,7 @@ import { AppointmentList, AppointmentForm, Book, BookDone } from "./pages/appoin
 import { InvoiceList, InvoiceDetail, InvoiceForm } from "./pages/invoices.jsx";
 import { DocList, DocNew, DocUpload, DocView } from "./pages/documents.jsx";
 import { WebsitePictures } from "./pages/website.jsx";
+import { MySettings } from "./pages/settings.jsx";
 import { StaffList, StaffForm, FirmForm, Activity } from "./pages/admin.jsx";
 
 const Posters = lazy(() => import("./pages/posters.jsx")); // its fonts load only when it is opened
@@ -23,6 +24,7 @@ export default function App() {
   const reload = useCallback(() => api("/me").then(setSession, () => setSession({ user: null, firm: null })), []);
   useEffect(() => { reload(); }, [reload]);
   useEffect(() => { if (session?.firm) document.title = `Office | ${session.firm.name}`; }, [session?.firm]);
+  useLook(session?.user?.prefs);
   if (!session) return null;
   return (
     <Session.Provider value={{ ...session, reload }}>
@@ -35,6 +37,7 @@ export default function App() {
         <Route element={<Shell />}>
           <Route index element={<Dashboard />} />
           <Route path="password" element={<Password />} />
+          <Route path="my-settings" element={<MySettingsPage />} />
           <Route path="two-factor" element={<TwoFactor />} />
           <Route path="search" element={<Search />} />
           <Route path="conflict-check" element={<Conflicts />} />
@@ -75,13 +78,15 @@ export default function App() {
   );
 }
 
+const Gear = () => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+  <path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="3" /><circle cx="8" cy="17" r="3" /></svg>;
 const MayPost = ({ children }) => (useSession().user.can.postsToWebsite ? children : <Denied />);
 
 // Each role has its own menu, grouped by the work that role does.
 const OFFICE_MENU = [
   [null, [["/", "Dashboard"]]],
   ["Firm", [["/cases", "Cases"], ["/clients", "Clients"], ["/calendar", "Calendar"], ["/appointments", "Appointments"], ["/invoices", "Invoices"], ["/documents", "Documents"], ["/conflict-check", "Conflict check"]]],
-  ["Administration", [["/staff", "Staff"], ["/website-pictures", "Website pictures"], ["/posters", "Posters"], ["/activity", "Activity log"], ["/settings", "Settings"]]],
+  ["Administration", [["/staff", "Staff"], ["/website-pictures", "Website pictures"], ["/posters", "Posters"], ["/activity", "Activity log"], ["/settings", "Firm settings"]]],
 ];
 const MENUS = {
   partner: OFFICE_MENU,
@@ -110,6 +115,22 @@ const MENUS = {
 };
 const SECTIONS = { "/cases": /^\/cases/, "/clients": /^\/clients/, "/calendar": /^\/(calendar|dates)/, "/appointments": /^\/appointments/,
   "/invoices": /^\/invoices(?!\/new)/, "/staff": /^\/staff/, "/documents": /^\/documents/ };
+
+const pagesOf = role => MENUS[role].flatMap(([, items]) => items.map(i => i[0]));
+const MySettingsPage = () => <MySettings pages={pagesOf(useSession().user.role)} />;
+
+/** Puts the person's own look on the whole page. Signed out, and on paper, it is always the usual one. */
+function useLook(prefs) {
+  const { theme = "light", text = "normal", rows = "normal" } = prefs || {};
+  useEffect(() => {
+    const root = document.documentElement, device = matchMedia("(prefers-color-scheme: dark)");
+    const show = () => { root.dataset.theme = theme === "dark" || (theme === "auto" && device.matches) ? "dark" : "light"; };
+    show();
+    Object.assign(root.dataset, { text, rows });
+    device.addEventListener("change", show);
+    return () => device.removeEventListener("change", show);
+  }, [theme, text, rows]);
+}
 
 function Shell() {
   const { user, firm, reload } = useSession();
@@ -140,8 +161,9 @@ function Shell() {
               ))}
             </nav>
             <div className="me"><strong>{user.name}</strong><span>{user.role_label}</span>
-              <Link to="/password">Change password</Link>
-              {!user.must_change_password && <Link to="/two-factor">Two-factor sign-in: {user.two_factor ? "on" : "off"}</Link>}
+              {user.must_change_password ? <Link to="/password">Change password</Link> : <>
+                <Link to="/my-settings">My settings</Link>
+                <Link to="/two-factor">Two-factor sign-in: {user.two_factor ? "on" : "off"}</Link></>}
               <InstallLink />
               <button className="link" type="button" onClick={signOut}>Sign out</button></div>
           </div>
@@ -151,7 +173,7 @@ function Shell() {
             <input type="search" name="q" key={params.get("q")} defaultValue={loc.pathname === "/search" ? params.get("q") || "" : ""}
               aria-label="Search clients, cases and invoices" placeholder="Search clients, cases, invoices" />
             <button className="btn quiet">Search</button>
-          </form>}<Bell /></div>}
+          </form>}<div className="top-tools"><Link className="btn quiet gear" to="/my-settings" aria-label="My settings" title="My settings"><Gear /></Link><Bell /></div></div>}
           <InstallOffer />
           <Flash />
           {!user.must_change_password && <UsedBefore />}

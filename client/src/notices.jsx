@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { post } from "./api.js";
 import { fmt, useUser } from "./ui.jsx";
+import { isQuiet } from "../../shared/choices.js";
 
 const EVERY = 45000;
 const read = (key, fallback) => { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } };
@@ -15,6 +16,10 @@ const TONES = {
   soft: ["Soft", [[523.3, 0], [659.3, 0.22]]],
   off: ["No sound", []],
 };
+/** The tone is chosen on each device: a phone in court and a desk computer need different ones. */
+export const TONE_NAMES = Object.entries(TONES).map(([v, [l]]) => [v, l]);
+export const getTone = () => read("office-tone", "chime");
+export function setTone(v) { save("office-tone", v); play(v); window.dispatchEvent(new Event("office-tone")); }
 let audio = null;
 function play(name) {
   const notes = (TONES[name] || TONES.chime)[1];
@@ -35,7 +40,7 @@ function play(name) {
   }).catch(() => {});
 }
 
-const canPopUp = () => "Notification" in window;
+export const canPopUp = () => "Notification" in window;
 
 export function Bell() {
   const u = useUser();
@@ -43,10 +48,11 @@ export function Bell() {
   const [data, setData] = useState({ rows: [], unread: 0 });
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState(null);
-  const [tone, setTone] = useState(() => read("office-tone", "chime"));
+  const [tone, showTone] = useState(getTone);
   const [permission, setPermission] = useState(() => (canPopUp() ? Notification.permission : "none"));
-  const box = useRef(null), toneNow = useRef(tone), check = useRef(() => {});
-  toneNow.current = tone;
+  const box = useRef(null), prefs = useRef(u.prefs), check = useRef(() => {});
+  prefs.current = u.prefs;
+  useEffect(() => { const f = () => showTone(getTone()); window.addEventListener("office-tone", f); return () => window.removeEventListener("office-tone", f); }, []);
 
   useEffect(() => {
     let live = true, timer;
@@ -55,10 +61,11 @@ export function Bell() {
       const last = Number(read(KEY, 0)), fresh = rows.filter(n => !n.read && n.id > last);
       if (!fresh.length) return;
       save(KEY, fresh[0].id);
-      play(toneNow.current);
+      const quiet = isQuiet(prefs.current, fmt(new Date(), "H:i")); // still listed and shown here, but no sound or pop-up
+      if (!quiet) play(getTone());
       setToast({ ...fresh[0], more: fresh.length - 1 });
       window.dispatchEvent(new Event("office-news"));
-      if (canPopUp() && Notification.permission === "granted" && !document.hasFocus()) {
+      if (!quiet && canPopUp() && Notification.permission === "granted" && !document.hasFocus()) {
         try {
           const n = new Notification(fresh[0].title, { body: fresh.length > 1 ? `and ${fresh.length - 1} more` : "Clarkes Office", icon: "/icon-192.png", tag: "office", silent: true });
           n.onclick = () => { window.focus(); n.close(); go(fresh[0]); };
@@ -96,7 +103,6 @@ export function Bell() {
 
   async function mark(body) { await post("/notifications/read", body).catch(() => {}); check.current(); }
   function go(n) { setOpen(false); setToast(null); mark({ id: n.id }); navigate(n.url); }
-  function pick(v) { setTone(v); save("office-tone", v); play(v); }
 
   return (
     <div className="bell" ref={box}>
@@ -116,7 +122,7 @@ export function Bell() {
           ))}</ul> : <p className="dim">Nothing yet. New work and reminders show here.</p>}
           <div className="set">
             <label htmlFor="tone">Tone on this device</label>
-            <select id="tone" value={tone} onChange={e => pick(e.target.value)}>{Object.entries(TONES).map(([v, [l]]) => <option key={v} value={v}>{l}</option>)}</select>
+            <select id="tone" value={tone} onChange={e => setTone(e.target.value)}>{TONE_NAMES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
             {permission === "default" && <button className="btn quiet" type="button"
               onClick={async () => setPermission(await Notification.requestPermission())}>Also show pop-ups when I am in another window</button>}
           </div>

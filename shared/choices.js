@@ -58,3 +58,27 @@ export const ALLOWED_FILES = [".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", 
   ".jpg", ".jpeg", ".png", ".tif", ".tiff", ".heic", ".eml", ".msg", ".mp3", ".m4a", ".mp4", ".zip"];
 export const MAX_FILE_MB = 25;
 export const DOC_KINDS = [["letter", "Letter / document"], ["sheet", "Spreadsheet"], ["file", "Uploaded file"]];
+
+/** Settings each person chooses for themselves. The first choice is what everyone starts with. */
+export const PREFS = {
+  theme: [["light", "Light"], ["dark", "Dark"], ["auto", "Same as my device"]],
+  text: [["normal", "Normal"], ["large", "Large"], ["larger", "Larger"]],
+  rows: [["normal", "Normal"], ["compact", "Close together, to fit more"]],
+  start: [["/", "Dashboard"], ["/cases", "Cases"], ["/clients", "Clients"], ["/calendar", "Calendar"], ["/appointments", "Appointments"], ["/invoices", "Invoices"], ["/documents", "Documents"]],
+};
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** What is saved, with anything missing or not valid put back to the usual. */
+export function prefsOf(saved) {
+  const p = saved && typeof saved === "object" ? saved : {}, out = {};
+  for (const k in PREFS) out[k] = values(PREFS[k]).includes(p[k]) ? p[k] : PREFS[k][0][0];
+  out.quiet = p.quiet === true;
+  out.quiet_from = TIME.test(p.quiet_from) ? p.quiet_from : "20:00";
+  out.quiet_to = TIME.test(p.quiet_to) ? p.quiet_to : "07:00";
+  return out;
+}
+/** Is this time ("21:30") inside the person's quiet hours? They may run past midnight. */
+export function isQuiet(prefs, time) {
+  if (!prefs?.quiet || prefs.quiet_from === prefs.quiet_to) return false;
+  const { quiet_from: from, quiet_to: to } = prefs;
+  return from < to ? time >= from && time < to : time >= from || time < to;
+}

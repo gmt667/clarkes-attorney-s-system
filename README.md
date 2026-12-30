@@ -64,6 +64,10 @@ Each person can turn it on for themselves with **Two-factor sign-in** in the men
 
 After signing in, everyone is told when their account was last used, so they notice if it was not them.
 
+### My settings
+
+Everyone has **My settings** in the menu and beside the bell: colours (light, dark or same as the device), size of words, closer rows, the first page after signing in, quiet hours, notification tone, pop-ups, phone number, two-factor sign-in, password, and signing out other devices. They change only that person's account. The firm's own details are under **Firm settings**, for the administrator and partners.
+
 ### Who used a page before
 
 Lists and records (a case, a client, an invoice and so on) say who used that page last and when. Each page keeps its own record, and only people who may open a page can see it. **Hide** hides the line on that device only; the visit is still recorded.

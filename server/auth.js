@@ -8,7 +8,7 @@ import { config } from "./config.js";
 import { pool, one, q, log } from "./db.js";
 import { HttpError, Invalid, REQUIRED } from "./check.js";
 import { checkCode, WRONG_CODE } from "./twofactor.js";
-import { abilities, label, ROLES } from "../shared/choices.js";
+import { abilities, label, prefsOf, ROLES } from "../shared/choices.js";
 
 export const LOCK_AFTER = 5, LOCK_MINUTES = 15;
 
@@ -42,7 +42,7 @@ export function userOut(u) {
   return {
     id: u.id, username: u.username, first_name: u.first_name, last_name: u.last_name,
     name: `${u.first_name} ${u.last_name}`.trim() || u.username,
-    role: u.role, role_label: label(ROLES, u.role), must_change_password: u.must_change_password, two_factor: Boolean(u.totp_secret), can: abilities(u.role),
+    role: u.role, role_label: label(ROLES, u.role), must_change_password: u.must_change_password, two_factor: Boolean(u.totp_secret), prefs: prefsOf(u.prefs), can: abilities(u.role),
   };
 }
 

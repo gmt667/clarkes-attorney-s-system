@@ -11,7 +11,7 @@ export function Public({ title, watermark, below, children }) {
 }
 
 /** Only sends people back to a page of this site. */
-const safeNext = n => (n && n.startsWith("/") && !n.startsWith("//") ? n : "/");
+const safeNext = (n, user) => (n && n !== "/" && n.startsWith("/") && !n.startsWith("//") ? n : user.prefs.start);
 
 export function Login() {
   const { user, reload } = useSession();
@@ -20,7 +20,7 @@ export function Login() {
   const arrival = useRef(undefined); // the message for the first page
   const second = useForm({ code: "" });
   const [half, setHalf] = useState(false); // the password was right, and a code from their phone is still needed
-  if (user) return <Navigate to={safeNext(params.get("next"))} replace state={arrival.current} />; // someone new is sent on to choose a password
+  if (user) return <Navigate to={safeNext(params.get("next"), user)} replace state={arrival.current} />; // someone new is sent on to choose a password
   const submit = e => form.submit(e, async v => {
     const r = await post("/login", v);
     if (r.need_code) { second.setValues({ code: "" }); second.setErrors(null); return setHalf(true); }
