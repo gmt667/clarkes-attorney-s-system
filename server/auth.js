@@ -12,7 +12,10 @@ import { abilities, label, ROLES } from "../shared/choices.js";
 export const LOCK_AFTER = 5, LOCK_MINUTES = 15;
 
 export function sessions() {
-  const Store = pgSession(session);
+  // The bell checks by itself all day. That must not count as the person being active, or nobody would ever be signed out.
+  class Store extends pgSession(session) {
+    touch(sid, sess, done) { return sess.background ? done?.(null) : super.touch(sid, sess, done); }
+  }
   return session({
     store: new Store({ pool, tableName: "session", ttl: config.SESSION_HOURS * 3600, pruneSessionInterval: 3600 }),
     name: "office.sid",
@@ -23,6 +26,12 @@ export function sessions() {
     // No maxAge: the cookie ends when the browser closes. The server ends it after 4 idle hours.
     cookie: { httpOnly: true, sameSite: "lax", secure: config.HTTPS },
   });
+}
+
+/** Marks a request the page made by itself. Not saved with the session. */
+export function background(req, res, next) {
+  if (req.session) Object.defineProperty(req.session, "background", { value: true, enumerable: false });
+  next();
 }
 
 // Stored in the session, so changing someone's password signs them out everywhere else.
@@ -46,11 +55,11 @@ export async function loadUser(req, res, next) {
   next();
 }
 
-const OPEN = new Set(["/login", "/logout", "/me", "/public/firm", "/public/book", "/public/enquiry", "/public/forgot", "/public/reset"]);
-const OPEN_PREFIX = ["/public/reset/"];
+const OPEN = new Set(["/login", "/logout", "/me", "/public/firm", "/public/book", "/public/enquiry", "/public/gallery", "/public/forgot", "/public/reset"]);
+const OPEN_PREFIX = ["/public/reset/", "/public/gallery/"];
 const PASSWORD_ONLY = new Set(["/me", "/password", "/logout"]);
 
-/** Lets pages on the firm's website send the contact form here. No other route answers another site. */
+/** Lets pages on the firm's website send the contact form here and show the pictures posted here. No other route answers another site. */
 export function websiteCors(req, res, next) {
   res.vary("Origin");
   const origin = String(req.get("origin") || "").toLowerCase();

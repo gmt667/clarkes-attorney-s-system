@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router";
 import { api, post } from "./api.js";
 import { Session, Flash, NotFound, useSession } from "./ui.jsx";
+import { Bell } from "./notices.jsx";
 import { InstallLink, InstallOffer } from "./install.jsx";
 import { Login, Password, Forgot, Reset } from "./pages/auth.jsx";
 import { Dashboard, Search, Conflicts } from "./pages/home.jsx";
@@ -11,6 +12,7 @@ import { Calendar, EventDetail, EventForm } from "./pages/calendar.jsx";
 import { AppointmentList, AppointmentForm, Book, BookDone } from "./pages/appointments.jsx";
 import { InvoiceList, InvoiceDetail, InvoiceForm } from "./pages/invoices.jsx";
 import { DocList, DocNew, DocUpload, DocView } from "./pages/documents.jsx";
+import { WebsitePictures } from "./pages/website.jsx";
 import { StaffList, StaffForm, FirmForm, Activity } from "./pages/admin.jsx";
 
 export default function App() {
@@ -55,6 +57,7 @@ export default function App() {
           <Route path="documents/new" element={<DocNew />} />
           <Route path="documents/upload" element={<DocUpload />} />
           <Route path="documents/:id" element={<DocView />} />
+          <Route path="website-pictures" element={<WebsitePictures />} />
           <Route path="staff" element={<StaffList />} />
           <Route path="staff/new" element={<StaffForm />} />
           <Route path="staff/:id" element={<StaffForm />} />
@@ -72,7 +75,7 @@ const MENUS = {
   partner: [
     [null, [["/", "Dashboard"]]],
     ["Firm", [["/cases", "Cases"], ["/clients", "Clients"], ["/calendar", "Calendar"], ["/appointments", "Appointments"], ["/invoices", "Invoices"], ["/documents", "Documents"], ["/conflict-check", "Conflict check"]]],
-    ["Administration", [["/staff", "Staff"], ["/activity", "Activity log"], ["/settings", "Settings"]]],
+    ["Administration", [["/staff", "Staff"], ["/website-pictures", "Website pictures"], ["/activity", "Activity log"], ["/settings", "Settings"]]],
   ],
   lawyer: [
     [null, [["/", "Dashboard"]]],
@@ -81,7 +84,7 @@ const MENUS = {
   ],
   secretary: [
     [null, [["/", "Dashboard"]]],
-    ["Front desk", [["/appointments", "Appointments"], ["/calendar", "Calendar"], ["/clients", "Clients"]]],
+    ["Front desk", [["/appointments", "Appointments"], ["/calendar", "Calendar"], ["/clients", "Clients"], ["/website-pictures", "Website pictures"]]],
     ["Case files", [["/cases", "Cases"], ["/documents", "Documents"], ["/conflict-check", "Conflict check"]]],
   ],
   accounts: [
@@ -128,11 +131,11 @@ function Shell() {
           </div>
         </header>
         <main id="main">
-          {!user.must_change_password && <form className="find" role="search" onSubmit={e => { e.preventDefault(); navigate(`/search?q=${encodeURIComponent(e.target.q.value)}`); }}>
+          {!user.must_change_password && <div className="topbar"><form className="find" role="search" onSubmit={e => { e.preventDefault(); navigate(`/search?q=${encodeURIComponent(e.target.q.value)}`); }}>
             <input type="search" name="q" key={params.get("q")} defaultValue={loc.pathname === "/search" ? params.get("q") || "" : ""}
               aria-label="Search clients, cases and invoices" placeholder="Search clients, cases, invoices" />
             <button className="btn quiet">Search</button>
-          </form>}
+          </form><Bell /></div>}
           <InstallOffer />
           <Flash />
           <Outlet />

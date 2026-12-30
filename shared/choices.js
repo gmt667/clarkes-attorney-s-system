@@ -35,8 +35,13 @@ export function abilities(role) {
     seesInvoices: role !== "secretary",
     managesInvoices: ["partner", "accounts"].includes(role),
     seesAppointments: role !== "accounts",
+    postsToWebsite: ["partner", "secretary"].includes(role),
   };
 }
+
+/** Groups in the website's gallery. */
+export const PICTURE_KINDS = [["event", "Firm Event"], ["commemoration", "Firm Commemoration"], ["notice", "Firm Notice"], ["public", "Public Notice"],
+  ["practice", "Practice"], ["careers", "Careers"], ["community", "Professional Community"], ["profile", "Attorney Profile"]];
 
 export const ALLOWED_FILES = [".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".rtf", ".txt", ".csv",
   ".jpg", ".jpeg", ".png", ".tif", ".tiff", ".heic", ".eml", ".msg", ".mp3", ".m4a", ".mp4", ".zip"];

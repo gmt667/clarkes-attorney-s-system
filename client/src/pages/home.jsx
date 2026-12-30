@@ -1,5 +1,7 @@
 // Dashboards (one for each role), search and conflict check.
 import { Link, useSearchParams, useNavigate } from "react-router";
+import { useEffect } from "react";
+import { PostPicture } from "./website.jsx";
 import { Agenda, Head, InvoicesTable, Loaded, MattersTable, fmt, mwk, useLoad, useUser } from "../ui.jsx";
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -7,6 +9,8 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export function Dashboard() {
   const u = useUser();
   const state = useLoad("/dashboard");
+  const { reload } = state;
+  useEffect(() => { window.addEventListener("office-news", reload); return () => window.removeEventListener("office-news", reload); }, [reload]);
   const Page = { partner: PartnerToday, lawyer: LawyerToday, secretary: SecretaryToday, accounts: AccountsToday }[u.role];
   return <Loaded state={state}>{d => <Page d={d} />}</Loaded>;
 }
@@ -40,7 +44,7 @@ function PartnerToday({ d }) {
   return (
     <>
       <Head title="Dashboard" sub={fmt(d.today, "l j F Y")}>
-        <Link className="btn" to="/cases/new">Open a case</Link><Link className="btn quiet" to="/staff">Staff</Link><Link className="btn quiet" to="/activity">Activity log</Link>
+        <Link className="btn" to="/cases/new">Open a case</Link><Link className="btn quiet" to="/staff">Staff</Link><Link className="btn quiet" to="/activity">Activity log</Link><PostPicture />
       </Head>
       <section className="card figures grid">
         <Fig to="/cases" value={d.open_matters} text={`open case${d.open_matters === 1 ? "" : "s"}`} />
@@ -105,7 +109,7 @@ function SecretaryToday({ d }) {
     <>
       <Head title="Dashboard" sub={fmt(d.today, "l j F Y")}>
         <Link className="btn" to="/appointments/new">New appointment</Link><Link className="btn quiet" to="/dates/new">Add a date</Link>
-        <Link className="btn quiet" to="/clients/new">New client</Link>
+        <Link className="btn quiet" to="/clients/new">New client</Link><PostPicture />
       </Head>
       {d.requests.length > 0 && <section className="card alert"><h2>Requests waiting for a reply</h2><div className="scroll"><table>
         <thead><tr><th>Name</th><th>Phone</th><th>About</th><th>Sent</th></tr></thead>

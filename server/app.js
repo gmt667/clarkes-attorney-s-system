@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import express from "express";
 import { config, ROOT } from "./config.js";
-import { sessions, loadUser, guard, websiteCors, authRoutes } from "./auth.js";
+import { sessions, loadUser, guard, websiteCors, background, authRoutes } from "./auth.js";
 import { HttpError } from "./check.js";
 import home from "./routes/home.js";
 import clients from "./routes/clients.js";
@@ -13,6 +13,8 @@ import appointments, { publicRoutes } from "./routes/appointments.js";
 import invoices from "./routes/invoices.js";
 import admin from "./routes/admin.js";
 import reset from "./routes/reset.js";
+import website, { publicGallery } from "./routes/website.js";
+import notices from "./notices.js";
 
 // Inline style attributes are allowed for text alignment in letters (the editor sets them); scripts stay locked to this site.
 const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'self'; object-src 'none'";
@@ -35,12 +37,16 @@ export function createApp() {
 
   const api = express.Router();
   api.use((req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
-  api.use("/public/enquiry", websiteCors);
+  api.use(["/public/enquiry", "/public/gallery"], websiteCors);
   api.use(express.json({ limit: "6mb" })); // spreadsheets and long letters
-  api.use(sessions(), loadUser, guard);
+  api.use(sessions());
+  api.get("/notifications", background);
+  api.use(loadUser, guard);
   api.use(authRoutes);
-  api.use("/public", publicRoutes, reset);
+  api.use("/public", publicRoutes, publicGallery, reset);
   api.use(home);
+  api.use(notices);
+  api.use("/website", website);
   api.use("/clients", clients);
   api.use("/matters", matters);
   api.use("/documents", docs);

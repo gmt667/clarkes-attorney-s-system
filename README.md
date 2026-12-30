@@ -149,6 +149,23 @@ Backups contain confidential files. Copy them off the server and keep them encry
 
 Stop the system. Run `pg_restore --clean --dbname <DATABASE_URL> office.dump` from the backup folder, and copy its `documents` folder to `data/documents`. Start again.
 
+## Notifications
+
+The bell at the top of every page shows new work and reminders, with a tone. It checks every 45 seconds while the system is open in a tab or in the app, and never when it is closed (`npm run reminders` emails court dates and appointments each morning).
+
+| Who | Told about |
+|---|---|
+| Reception and partners | New website enquiries and appointment requests, and any left more than a day |
+| The person a date is assigned to | Court dates, deadlines, meetings and tasks: when given one, from its reminder day, an hour before, and past dates with no outcome |
+| Lawyers | Appointments booked for them, the day before and half an hour before. Reception is told half an hour before |
+| Accounts and partners | Each day, invoices overdue or due within 3 days |
+
+Each person picks the tone on their own device, or no sound, and can turn on pop-ups for when they are in another window. Pop-ups never show a client's name. Checking for notifications does not count as activity, so people are still signed out after 4 idle hours.
+
+## Pictures on the website
+
+Reception and partners have **Website pictures** in the menu and on the Dashboard. A picture posted there shows at once at the top of the website's gallery, and can be removed again. Photos are made smaller and lose hidden details, such as where they were taken. The files are kept in the documents folder, so backups include them. Pictures built into the website itself are changed in its own code.
+
 ## Install it as an app
 
 The sign-in page and the top of the system offer **Install** or **Not now**. It works on Windows, Mac, Linux, Chromebook, Android, iPhone and iPad. Chrome and Edge open their own install window; Safari and Firefox show the steps to follow. After "Not now", **Install the app** stays in the menu under the person's name. The app is this website in its own window, so it needs internet and is always up to date. The offer needs the https address.

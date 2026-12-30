@@ -4,6 +4,7 @@ import { Form, Invalid, notFound, toId } from "../check.js";
 import { allow, apptVis, apptOut, lawyerOptions, clientOptions } from "../access.js";
 import { AREAS, APPT_STATUS, label } from "../../shared/choices.js";
 import { fmt, fromLocal, localDate } from "../../shared/time.js";
+import { tell, tellFrontDesk } from "../notices.js";
 import { canEmail, sendEmail } from "../notify.js";
 
 const r = express.Router();
@@ -83,11 +84,17 @@ async function readAppt(u, body, a) {
   }
   return f.done();
 }
+/** A lawyer is told when someone else books them. */
+async function tellLawyer(u, id, d) {
+  if (d.status !== "confirmed" || d.lawyer_id === u.id) return;
+  await tell([d.lawyer_id], { key: `appointment:${id}:${+d.start}:booked`, title: `New appointment: ${fmt(d.start, "D j M, H:i")}`, body: `With ${d.name}`, url: `/appointments/${id}` });
+}
 const FIELDS = ["name", "phone", "email", "client_id", "area", "lawyer_id", "start", "minutes", "status", "message"];
 
 r.post("/appointments", see, async (req, res) => {
   const d = await readAppt(req.user, req.body);
   const a = await one(`INSERT INTO appointments (${FIELDS.join(", ")}) VALUES (${FIELDS.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING id`, FIELDS.map(f => d[f]));
+  await tellLawyer(req.user, a.id, d);
   await log(req.user.id, `Saved appointment for ${d.name} (${label(APPT_STATUS, d.status)})`);
   res.status(201).json({ id: a.id });
 });
@@ -96,8 +103,10 @@ r.put("/appointments/:id", see, async (req, res) => {
   const a = await getAppt(req.user, req.params.id);
   const d = await readAppt(req.user, req.body, a);
   const moved = +new Date(d.start || 0) !== +new Date(a.start || 0);
+  const news = moved || d.lawyer_id !== a.lawyer_id || d.status !== a.status;
   await q(`UPDATE appointments SET ${FIELDS.map((f, i) => `${f} = $${i + 1}`).join(", ")}${moved ? ", reminded_at = NULL" : ""} WHERE id = $${FIELDS.length + 1}`,
     [...FIELDS.map(f => d[f]), a.id]);
+  if (news) await tellLawyer(req.user, a.id, d);
   await log(req.user.id, `Saved appointment for ${d.name} (${label(APPT_STATUS, d.status)})`);
   res.json({ id: a.id });
 });
@@ -124,7 +133,7 @@ publicRoutes.post("/book", async (req, res) => {
   if (f.data.preferred && f.data.preferred < localDate()) f.err("preferred", "Choose today or a later date.");
   const d = f.done();
   if (String(req.body.website || "")) return res.status(201).json({ ok: true }); // hidden trap for spam robots
-  await addRequest(d);
+  await addRequest(d, "New appointment request");
   res.status(201).json({ ok: true });
 });
 
@@ -139,7 +148,7 @@ publicRoutes.post("/enquiry", async (req, res) => {
   f.str("message", { max: 4000, required: true });
   const d = f.done();
   if (String(req.body.website || "")) return res.status(201).json({ ok: true });
-  await addRequest({ ...d, preferred: null, message: `Subject: ${d.subject}\n\n${d.message}` });
+  await addRequest({ ...d, preferred: null, message: `Subject: ${d.subject}\n\n${d.message}` }, "New website enquiry");
   res.status(201).json({ ok: true });
   // It is already on the Appointments page, so a problem with email does not lose it.
   if (canEmail()) {
@@ -150,10 +159,12 @@ publicRoutes.post("/enquiry", async (req, res) => {
   }
 });
 
-async function addRequest(d) {
+async function addRequest(d, news) {
   const recent = await one(`SELECT COUNT(*) AS n, COUNT(*) FILTER (WHERE phone = $1) AS same FROM appointments
     WHERE from_website AND created_at >= now() - interval '1 hour'`, [d.phone]);
   if (recent.same >= 3 || recent.n >= 40) throw new Invalid({ _: "We have received many requests. Please call the office instead." });
-  await q(`INSERT INTO appointments (name, phone, email, area, preferred, message, status, from_website)
-    VALUES ($1, $2, $3, $4, $5, $6, 'requested', true)`, [d.name, d.phone, d.email, d.area, d.preferred, d.message]);
+  const a = await one(`INSERT INTO appointments (name, phone, email, area, preferred, message, status, from_website)
+    VALUES ($1, $2, $3, $4, $5, $6, 'requested', true) RETURNING id`, [d.name, d.phone, d.email, d.area, d.preferred, d.message]);
+  await tellFrontDesk({ key: `request:${a.id}`, title: news, body: `${d.name}, ${label(AREAS, d.area)}`, url: `/appointments/${a.id}` })
+    .catch(e => console.error("Notice not saved:", e.message));
 }

@@ -229,3 +229,27 @@ CREATE INDEX IF NOT EXISTS documents_changed ON documents ((COALESCE(updated_at,
 
 -- Room for a whole enquiry from the website's contact form.
 ALTER TABLE appointments ALTER COLUMN message TYPE varchar(4200);
+
+-- What each person is told about in the system (the bell). key stops the same thing being told twice.
+CREATE TABLE IF NOT EXISTS notices (
+  id serial PRIMARY KEY,
+  user_id int NOT NULL REFERENCES users ON DELETE CASCADE,
+  key varchar(80) NOT NULL,
+  title varchar(200) NOT NULL,
+  body varchar(400) NOT NULL DEFAULT '',
+  url varchar(200) NOT NULL DEFAULT '/',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  read_at timestamptz,
+  UNIQUE (user_id, key)
+);
+
+-- Pictures staff post to the gallery on the firm's public website.
+CREATE TABLE IF NOT EXISTS site_pictures (
+  id serial PRIMARY KEY,
+  title varchar(120) NOT NULL,
+  category varchar(40) NOT NULL,
+  orientation varchar(9) NOT NULL,
+  file_path varchar(200) NOT NULL,
+  posted_by int REFERENCES users,
+  created_at timestamptz NOT NULL DEFAULT now()
+);

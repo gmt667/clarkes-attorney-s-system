@@ -225,6 +225,73 @@ test("website enquiry", async () => {
   }
 });
 
+const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200)]);
+
+test("website pictures", async () => {
+  const s = await as("secretary"), p = await as("partner"), a = anon();
+  const d = { title: "Open day", category: "event", width: "1600", height: "900" };
+  for (const who of ["lawyer", "accounts"]) assert.equal((await (await as(who)).upload("/website", d, { data: JPG, name: "a.jpg" })).status, 403, who);
+  assert.equal((await a.upload("/website", d, { data: JPG, name: "a.jpg" })).status, 401);
+  const fake = await s.upload("/website", d, { data: Buffer.from("<script>alert(1)</script>"), name: "a.jpg" });
+  assert.deepEqual([fake.status, Object.keys(fake.body.errors)], [400, ["file"]]);
+  const { id } = (await s.upload("/website", d, { data: JPG, name: "a.jpg" })).body;
+  const list = await a.get("/public/gallery").set("Origin", "https://clarkesattorneys.mw");
+  assert.equal(list.headers["access-control-allow-origin"], "https://clarkesattorneys.mw");
+  assert.deepEqual(list.body.pictures, [{ id, title: "Open day", category: "Firm Event", orientation: "landscape", image: `/api/public/gallery/${id}` }]);
+  const file = await a.get(`/public/gallery/${id}`);
+  assert.deepEqual([file.status, file.headers["content-type"], file.body.length], [200, "image/jpeg", JPG.length]);
+  assert.equal((await h(p, "delete", `/website/${id}`)).status, 200);
+  assert.equal((await a.get(`/public/gallery/${id}`)).status, 404);
+});
+
+test("notifications: enquiries to reception and partners, reminders to each person", async () => {
+  const people = {};
+  for (const w of ["partner", "secretary", "lawyer", "other", "accounts"]) people[w] = await as(w);
+  const titles = async w => (await people[w].get("/notifications")).body.rows.map(n => n.title);
+  await anon().post("/public/enquiry", { name: "Visitor", phone: "0991234567", subject: "Lease", message: "Help", area: "property" });
+  assert.deepEqual(await titles("secretary"), ["New website enquiry"]);
+  assert.deepEqual(await titles("partner"), ["New website enquiry"]);
+  for (const w of ["lawyer", "accounts"]) assert.deepEqual(await titles(w), [], w);
+  // Checking again adds nothing; reading is each person's own.
+  const seen = (await people.secretary.get("/notifications")).body;
+  assert.equal(seen.unread, 1);
+  await people.secretary.post("/notifications/read", { up_to: seen.rows[0].id });
+  assert.equal((await people.secretary.get("/notifications")).body.unread, 0);
+  assert.equal((await people.partner.get("/notifications")).body.unread, 1);
+  await people.lawyer.post("/notifications/read", { id: seen.rows[0].id });
+  // Dates: the person they are assigned to, and nobody else.
+  await event({ start: at(9, 2) });
+  await event({ start: at(9, 30) });
+  await event({ start: new Date(Date.now() + 20 * 60000), title: "Soon" });
+  await event({ start: at(9, -1) });
+  const mine = await titles("lawyer");
+  assert.equal(mine.length, 3);
+  assert.ok(mine.some(t => /^Coming up: court date/.test(t)) && mine.some(t => /^Court date at/.test(t)) && mine.includes("1 past date with no outcome recorded"));
+  assert.deepEqual(await titles("other"), []);
+  // Given by someone else
+  await people.secretary.post("/dates", { kind: "meeting", title: "Plan", matter_id: m.id, start: toLocalInput(at(10, 40)), assigned_to: U.lawyer.id, remind_days: 3 });
+  assert.ok((await titles("lawyer"))[0].startsWith("Meeting for you:"));
+  // Money: accounts and partners
+  const i = await invoice("issued");
+  await q("UPDATE invoices SET due = $1 WHERE id = $2", [addDays(localDate(), -3), i.id]);
+  assert.deepEqual(await titles("accounts"), ["1 invoice overdue"]);
+  assert.equal((await titles("partner"))[0], "1 invoice overdue");
+  assert.equal((await titles("lawyer")).length, 4);
+  // No title names the visitor or client.
+  for (const w in people) for (const t of await titles(w)) assert.ok(!/Visitor|Mine Ltd/.test(t), t);
+});
+
+test("checking for notifications does not keep someone signed in", async () => {
+  const s = await as("secretary");
+  const end = async () => +(await one("SELECT expire FROM session")).expire;
+  await q("UPDATE session SET expire = now() + interval '1 hour'");
+  const before = await end();
+  assert.equal((await s.get("/notifications")).status, 200);
+  assert.equal(await end(), before);
+  await s.get("/dashboard");
+  assert.ok(await end() > before);
+});
+
 test("invoice life", async () => {
   const s = await as("accounts");
   const d = { matter_id: m.id, date: "2026-01-01", due: "2026-01-31", vat_rate: "10",

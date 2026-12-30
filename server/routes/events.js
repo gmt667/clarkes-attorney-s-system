@@ -3,8 +3,9 @@ import express from "express";
 import { all, one, q, tx, params, log } from "../db.js";
 import { Form, HttpError, Invalid, notFound, toId, REQUIRED } from "../check.js";
 import { allow, eventVis, apptVis, EVENT_ROW, eventOut, matterOptions, peopleOptions, canSeeMatter } from "../access.js";
-import { abilities, EVENT_KINDS } from "../../shared/choices.js";
-import { addDays, fromLocal, localDate } from "../../shared/time.js";
+import { tell } from "../notices.js";
+import { abilities, EVENT_KINDS, label } from "../../shared/choices.js";
+import { addDays, fmt, fromLocal, localDate } from "../../shared/time.js";
 
 const r = express.Router();
 export default r;
@@ -76,11 +77,17 @@ async function readEvent(u, body, e) {
   return f.done();
 }
 const FIELDS = ["kind", "title", "matter_id", "start", "place", "assigned_to", "remind_days"];
+/** People are told when someone else gives them a date, or moves it. */
+async function tellPerson(u, id, d, number) {
+  if (d.assigned_to === u.id) return;
+  await tell([d.assigned_to], { key: `date:${id}:${+d.start}:given`, title: `${label(EVENT_KINDS, d.kind)} for you: ${fmt(d.start, "D j M, H:i")}`, body: `${d.title}, ${number}`, url: `/dates/${id}` });
+}
 const caseNo = id => one("SELECT number FROM matters WHERE id = $1", [id]).then(m => m.number);
 
 r.post("/dates", work, async (req, res) => {
   const d = await readEvent(req.user, req.body);
   const e = await one(`INSERT INTO events (${FIELDS.join(", ")}) VALUES (${FIELDS.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING id`, FIELDS.map(f => d[f]));
+  await tellPerson(req.user, e.id, d, await caseNo(d.matter_id));
   await log(req.user.id, `Added date '${d.title}' on ${await caseNo(d.matter_id)}`);
   res.status(201).json({ id: e.id });
 });
@@ -92,6 +99,7 @@ r.put("/dates/:id", work, async (req, res) => {
   const moved = +new Date(d.start) !== +new Date(e.start);
   await q(`UPDATE events SET ${FIELDS.map((f, i) => `${f} = $${i + 1}`).join(", ")}${moved ? ", reminded_at = NULL" : ""} WHERE id = $${FIELDS.length + 1}`,
     [...FIELDS.map(f => d[f]), e.id]);
+  if (moved || d.assigned_to !== e.assigned_to) await tellPerson(req.user, e.id, d, await caseNo(d.matter_id));
   await log(req.user.id, `Edited date '${d.title}' on ${await caseNo(d.matter_id)}`);
   res.json({ id: e.id });
 });
