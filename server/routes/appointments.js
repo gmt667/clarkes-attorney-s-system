@@ -10,7 +10,7 @@ import { canEmail, sendEmail } from "../notify.js";
 const r = express.Router();
 export default r;
 const see = allow("seesAppointments");
-const MAX_MESSAGE = 4200; // the website's contact form: a subject of 160 and a message of 4000
+const MAX_MESSAGE = 4200; // room for the website's contact form: a subject of 160 and a message of 4000
 
 async function getAppt(u, rawId) {
   const id = toId(rawId);
@@ -146,8 +146,7 @@ publicRoutes.post("/book", async (req, res) => {
   f.str("message", { max: 1000 });
   if (f.data.preferred && f.data.preferred < localDate()) f.err("preferred", "Choose today or a later date.");
   const d = f.done();
-  if (String(req.body.website || "")) return res.status(201).json({ ok: true }); // hidden trap for spam robots
-  await addRequest(d, "New appointment request");
+  await addRequest(d, "New appointment request", req.body.website);
   res.status(201).json({ ok: true });
 });
 
@@ -161,8 +160,7 @@ publicRoutes.post("/enquiry", async (req, res) => {
   f.choice("area", AREAS, { def: "other" });
   f.str("message", { max: 4000, required: true });
   const d = f.done();
-  if (String(req.body.website || "")) return res.status(201).json({ ok: true });
-  await addRequest({ ...d, preferred: null, message: `Subject: ${d.subject}\n\n${d.message}` }, "New website enquiry");
+  await addRequest({ ...d, preferred: null, message: `Subject: ${d.subject}\n\n${d.message}` }, "New website enquiry", req.body.website);
   res.status(201).json({ ok: true });
   // It is already on the Appointments page, so a problem with email does not lose it.
   if (canEmail()) {
@@ -173,7 +171,16 @@ publicRoutes.post("/enquiry", async (req, res) => {
   }
 });
 
-async function addRequest(d, news) {
+const ROBOT = "[This may be an automatic message]";
+
+/** trap is a hidden field that robots fill in. Browsers sometimes fill it in for real people too, so the request is
+ *  marked for the office to judge, never thrown away without a word. Only a flood of marked ones is refused. */
+async function addRequest(d, news, trap) {
+  if (String(trap || "")) {
+    const { n } = await one("SELECT COUNT(*) AS n FROM appointments WHERE from_website AND created_at >= now() - interval '1 hour' AND starts_with(message, $1)", [ROBOT]);
+    if (n >= 5) throw new Invalid({ _: "We could not accept this request. Please call the office instead." });
+    d = { ...d, message: `${ROBOT}\n\n${d.message}`.slice(0, MAX_MESSAGE) };
+  }
   const recent = await one(`SELECT COUNT(*) AS n, COUNT(*) FILTER (WHERE phone = $1) AS same FROM appointments
     WHERE from_website AND created_at >= now() - interval '1 hour'`, [d.phone]);
   if (recent.same >= 3 || recent.n >= 40) throw new Invalid({ _: "We have received many requests. Please call the office instead." });

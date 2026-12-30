@@ -37,12 +37,13 @@ export default function Posters() {
   const canvas = useRef(null), input = useRef(null), backInput = useRef(null), file = useRef(null);
   const v = form.values;
 
+  const [asking, setAsking] = useState(false); // asked on the page, because some apps block the browser's own question box
   useEffect(() => { Promise.all([loadLogos(), fontsReady()]).then(([l]) => setLogo(l), () => setFailed(true)); }, []);
   useEffect(() => {
     if (!logo) return;
     file.current = null;
     drawPoster(canvas.current, { ...v, cover: coverFor(v) }, { firm: v.contact ? firm : null, logo, photo, back });
-    setDone(null);
+    setDone(null); setAsking(false);
     // Kept ready, because a phone opens its Share menu only straight after a tap.
     const t = setTimeout(() => canvas.current?.toBlob(b => { if (b) file.current = new File([b], `${name()}.jpg`, { type: "image/jpeg" }); }, "image/jpeg", 0.92), 300);
     return () => clearTimeout(t);
@@ -74,13 +75,13 @@ export default function Posters() {
   }
   const canShare = Boolean(navigator.canShare?.({ files: [new File(["x"], "x.jpg", { type: "image/jpeg" })] }));
   const post = () => form.submit(null, async () => {
-    if (!confirm("Post this poster to the public website?")) return;
+    setAsking(false);
     const f = await make(), data = new FormData();
     data.append("title", [v.heading, v.name].filter(Boolean).join(" ").trim().slice(0, 120) || "Poster");
     data.append("category", TEMPLATES[v.template].kind);
     data.append("width", canvas.current.width); data.append("height", canvas.current.height); data.append("file", f);
     await api("/website", { method: "POST", form: data });
-    setDone("Posted. It is now in the gallery on the website.");
+    setDone("Posted. It is now at the top of the gallery on the website.");
   });
 
   const now = palette(v);
@@ -120,15 +121,17 @@ export default function Posters() {
         </section>
         <section className="card"><h2>3. Save or post it</h2>
           <canvas ref={canvas} className="sheet-poster" role="img" aria-label={`Poster: ${[v.top, v.heading, v.name, v.message].filter(Boolean).join(". ")}`} />
-          {form.errors?.file && <p className="msg error" role="alert">{form.errors.file}</p>}
-          {done && <p className="msg success" role="status">{done}</p>}
+          {(form.errors?.file || form.errors?._) && <p className="msg error" role="alert">{form.errors.file || form.errors._}</p>}
+          {done && <p className="msg success" role="status">{done} <a href="https://clarkesattorneys.mw/gallery/" target="_blank" rel="noreferrer">See it on the website</a></p>}
           {unfinished && <p className="msg info">Replace the sample words first, such as “Name here”.</p>}
-          <div className="acts">
-            {!inPhoneApp() && <button className="btn" type="button" disabled={!logo || unfinished} onClick={download}>Download</button>}
-            {canShare && <button className={inPhoneApp() ? "btn" : "btn quiet"} type="button" disabled={!logo || unfinished} onClick={share}>Share</button>}
-            <button className="btn quiet" type="button" disabled={!logo || unfinished || form.busy} onClick={post}>{form.busy ? "Posting…" : "Post to the website"}</button>
-          </div>
-          <p className="dim after">Posters are not kept in the system. Download the ones you want to keep.</p>
+          {asking ? <div className="msg info" role="alert"><p>Everyone will see this poster on the public website. Post it now?</p>
+            <div className="acts"><button className="btn" type="button" onClick={post} disabled={form.busy}>Yes, post it</button><button className="btn quiet" type="button" onClick={() => setAsking(false)}>Cancel</button></div></div>
+            : <div className="acts">
+              <button className="btn" type="button" disabled={!logo || unfinished || form.busy} onClick={() => { setDone(null); setAsking(true); }}>{form.busy ? "Posting…" : "Post to the website"}</button>
+              {!inPhoneApp() && <button className="btn quiet" type="button" disabled={!logo || unfinished} onClick={download}>Download</button>}
+              {canShare && <button className="btn quiet" type="button" disabled={!logo || unfinished} onClick={share}>Share</button>}
+            </div>}
+          <p className="dim after">Download only saves the poster on this device. To show it on the website, press Post to the website. Posters are not kept here, so download the ones you want to keep.</p>
         </section>
       </div>
     </>

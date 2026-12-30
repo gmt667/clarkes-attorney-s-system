@@ -292,9 +292,9 @@ test("public booking", async () => {
   assert.equal((await a.post("/public/book", d)).status, 201);
   await a.post("/public/book", { ...d, website: "spam" });
   const rows = (await pool.query("SELECT status FROM appointments")).rows;
-  assert.deepEqual(rows.map(r => r.status), ["requested"]);
+  assert.deepEqual(rows.map(r => r.status), ["requested", "requested"]); // the marked one is kept too
   let r;
-  for (let i = 0; i < 4; i++) r = await a.post("/public/book", d);
+  for (let i = 0; i < 3; i++) r = await a.post("/public/book", d);
   assert.match(r.body.errors._, /Please call the office/);
   assert.equal((await one("SELECT COUNT(*) AS n FROM appointments")).n, 3);
 });
@@ -320,12 +320,14 @@ test("website enquiry", async () => {
     assert.equal((await send("/public/enquiry", SITE, { ...d, website: "spam" })).status, 201);
     const s = await as("secretary");
     const { requests } = (await s.get("/appointments")).body;
-    assert.equal(requests.length, 1);
+    // A browser may fill in the hidden field for a real person: kept, and marked.
+    assert.equal(requests.length, 2);
+    assert.ok(requests[1].message.startsWith("[This may be an automatic message]\n\nSubject: Lease"));
     assert.equal(requests[0].message, `Subject: Lease\n\n${d.message}`);
     // Staff can save it, long message and all.
     const { id } = requests[0];
     assert.equal((await s.put(`/appointments/${id}`, { ...requests[0], status: "cancelled" })).status, 200);
-    assert.deepEqual(mails.map(m => [m.to, m.subject]), [["office@example.com", "Website enquiry: Lease"]]);
+    assert.deepEqual(mails.map(m => [m.to, m.subject]), Array(2).fill(["office@example.com", "Website enquiry: Lease"]));
   } finally {
     setSenders();
     await q("UPDATE firm_settings SET booking_open = true WHERE id = 1");
