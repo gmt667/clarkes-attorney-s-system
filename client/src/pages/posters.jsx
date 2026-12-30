@@ -45,12 +45,12 @@ export default function Posters() {
     drawPoster(canvas.current, { ...v, cover: coverFor(v) }, { firm: v.contact ? firm : null, logo, photo, back });
     setDone(null); setAsking(false);
     // Kept ready, because a phone opens its Share menu only straight after a tap.
-    const t = setTimeout(() => canvas.current?.toBlob(b => { if (b) file.current = new File([b], `${name()}.jpg`, { type: "image/jpeg" }); }, "image/jpeg", 0.92), 300);
+    const t = setTimeout(() => canvas.current?.toBlob(b => { if (b) file.current = new File([b], `${name()}.jpg`, { type: "image/jpeg" }); }, "image/jpeg", 0.85), 300);
     return () => clearTimeout(t);
   }, [v, logo, photo, back, firm]);
 
   const name = () => [v.heading, v.name].filter(Boolean).join(" ").replace(/[^\p{L}\p{N} _-]+/gu, "").trim().slice(0, 80) || "Poster";
-  const make = () => (file.current ? Promise.resolve(file.current) : new Promise((ok, no) => canvas.current.toBlob(b => (b ? ok(new File([b], `${name()}.jpg`, { type: "image/jpeg" })) : no(new Error("empty"))), "image/jpeg", 0.92)));
+  const make = () => (file.current ? Promise.resolve(file.current) : new Promise((ok, no) => canvas.current.toBlob(b => (b ? ok(new File([b], `${name()}.jpg`, { type: "image/jpeg" })) : no(new Error("empty"))), "image/jpeg", 0.85)));
   const unfinished = /(name|title) here|write the (dates|requirements)/i.test(`${v.name} ${v.message}`);
 
   function pick(id) {

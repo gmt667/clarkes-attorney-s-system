@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import express from "express";
+import compression from "compression";
 import { config, ROOT } from "./config.js";
 import { sessions, loadUser, guard, websiteCors, background, authRoutes } from "./auth.js";
 import { HttpError } from "./check.js";
@@ -31,6 +32,7 @@ export function createApp() {
   // Behind a web server (Apache on cPanel, Nginx, Caddy) the real address comes in X-Forwarded-Host and -Proto.
   // Only a web server on this same machine is believed, unless HTTPS=1 says there is one in front.
   app.set("trust proxy", config.HTTPS ? 1 : "loopback");
+  app.use(compression()); // text travels much smaller, which matters on a slow connection
 
   app.use((req, res, next) => {
     const host = (req.hostname || "").toLowerCase();
