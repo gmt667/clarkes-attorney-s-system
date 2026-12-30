@@ -168,7 +168,7 @@ Reception and partners have **Website pictures** in the menu and on the Dashboar
 
 ## Posters
 
-Reception and partners have **Posters** in the menu: designs for Malawi's public days (Chilembwe, Martyrs', Labour, Kamuzu, Africa, Independence, Mother's Day), seasons and faiths, people (birthday, wedding, graduation, condolence...) and the office (closed, vacancy, welcome...). They change the words, colours and shape, add their own image in a circle or behind the whole poster, then download, share or post it to the website. Posters are made in the browser and are not kept in the system. The designs are in `client/src/posters.js`. The fonts (Great Vibes, Playfair Display, Montserrat) are free to use under the SIL Open Font License.
+Reception and partners have **Posters** in the menu: designs for Malawi's public days (Chilembwe, Martyrs', Labour, Kamuzu, Africa, Independence, Mother's Day), seasons and faiths, people (birthday, wedding, graduation, condolence...) and the office (closed, vacancy, welcome...). They change the words, shape and each colour (background, words, decorations), add a background image and a photo in a circle, then download, share or post it to the website. Posters are made in the browser and are not kept in the system. The designs are in `client/src/posters.js`. The fonts (Great Vibes, Playfair Display, Montserrat) are free to use under the SIL Open Font License.
 
 ## Install it as an app
 

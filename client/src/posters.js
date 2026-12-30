@@ -201,7 +201,32 @@ const FIRM_COLOURS = {
   navy: { bg: ["#1f3458", "#101c30"], ink: "#ffffff", soft: "#dbe4ee", accent: "#e0a35e", accent2: "#f3d3a7", third: "#5f7fa8", dark: true },
   cream: { bg: ["#fffdf8", "#f6ead8"], ink: "#16263f", soft: "#44546b", accent: "#c98a42", accent2: "#1f3458", third: "#9db2c9", dark: false },
 };
-export const COLOURS = [["own", "This occasion's colours"], ["navy", "Navy and gold"], ["cream", "Light"]];
+export const COLOURS = [["own", "This design's colours"], ["navy", "Navy and gold"], ["cream", "Light"]];
+
+const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+const mix = (a, b, t) => { const x = rgb(a), y = rgb(b); return `#${x.map((n, i) => Math.round(n + (y[i] - n) * t).toString(16).padStart(2, "0")).join("")}`; };
+const light = c => { const [r, g, b] = rgb(c).map(n => { const s = n / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+/** How well one colour shows on another: 1 is not at all, 21 is black on white. */
+export const contrast = (a, b) => { const [hi, lo] = [light(a), light(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+// Designs whose decorations can all take the person's colour. In the others some parts keep theirs, such as the flag.
+const RECOLOUR = ["fireworks", "birthday", "congrats", "graduation", "hearts", "flowers", "labour", "notice"];
+
+/** The colours to draw with: the design's own, with any the person chose (v.bg, v.ink, v.accent) in their place. */
+export function palette(v) {
+  const p = { ...(v.colours === "own" ? TEMPLATES[v.template].colours : FIRM_COLOURS[v.colours]) };
+  if (v.bg) {
+    p.bg = [v.bg, mix(v.bg, light(v.bg) > 0.4 ? "#8a7a60" : "#000000", light(v.bg) > 0.4 ? 0.12 : 0.4)];
+    p.dark = light(v.bg) < 0.3;
+    if (contrast(p.ink, v.bg) < 4.5) p.ink = p.dark ? "#ffffff" : "#16263f"; // unless they choose one, the words stay readable
+    p.soft = mix(p.ink, v.bg, 0.15);
+  }
+  if (v.ink) { p.ink = v.ink; p.soft = mix(v.ink, p.bg[0], 0.12); }
+  if (v.accent) { p.accent = v.accent; if (RECOLOUR.includes(TEMPLATES[v.template].art)) { p.accent2 = mix(v.accent, "#ffffff", 0.45); p.third = mix(v.accent, p.dark ? "#ffffff" : "#000000", 0.22); } }
+  // The small line and the name use the decoration colour on dark posters, if it can be read there.
+  p.top = p.dark && contrast(p.accent, p.bg[0]) >= 3 ? p.accent : p.soft;
+  p.name = p.dark && contrast(p.accent, p.bg[0]) >= 3 ? p.accent : p.ink;
+  return p;
+}
 
 const thisYear = () => { const d = new Date(); return d.getMonth() >= 9 ? d.getFullYear() + 1 : d.getFullYear(); };
 const FESTIVE = {
@@ -286,26 +311,25 @@ function balance(g, text, width) {
   return best;
 }
 
-/** Draws one poster. v: template, size, colours, top, heading, name, message, script. photo: a picture or null. */
-export function drawPoster(canvas, v, { firm, logo, photo }, scale = 1) {
-  const t = TEMPLATES[v.template], [, W, H] = SIZES[v.size], p = v.colours === "own" ? t.colours : FIRM_COLOURS[v.colours];
+/** Draws one poster. v: template, size, colours, top, heading, name, message, script. photo: a picture for the circle; back: one for the background. */
+export function drawPoster(canvas, v, { firm, logo, photo, back }, scale = 1) {
+  const t = TEMPLATES[v.template], [, W, H] = SIZES[v.size], p = palette(v);
   canvas.width = Math.round(W * scale); canvas.height = Math.round(H * scale);
   const g = canvas.getContext("2d");
   g.scale(scale, scale);
   const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, p.bg[0]); bg.addColorStop(1, p.bg[1]);
-  const behindAll = photo && v.place === "back";
-  if (behindAll) {
-    const s = Math.max(W / photo.width, H / photo.height), w = photo.width * s, h = photo.height * s;
-    g.drawImage(photo, (W - w) / 2, (H - h) * 0.3, w, h);
+  if (back) {
+    const s = Math.max(W / back.width, H / back.height), w = back.width * s, h = back.height * s;
+    g.drawImage(back, (W - w) / 2, (H - h) * 0.3, w, h);
   }
-  // Over a photo the colours are see-through, just strong enough to keep the words easy to read.
-  faint(g, behindAll ? (p.dark ? 0.66 : 0.78) : 1, () => { g.fillStyle = bg; g.fillRect(0, 0, W, H); });
-  g.save(); ART[t.art](g, W, H, p); g.restore();
+  faint(g, back ? Number(v.cover) / 100 : 1, () => { g.fillStyle = bg; g.fillRect(0, 0, W, H); });
+  if (v.art) { g.save(); ART[t.art](g, W, H, p); g.restore(); }
 
   // The words, measured first and made smaller together until they fit between the art at the top and bottom.
-  const top = { fireworks: 250, christmas: 170, birthday: 150, malawi: 240, flowers: 120, eid: 150, congrats: 190, labour: 170, hearts: 150, africa: 190, graduation: 230 }[t.art] ?? 90;
-  const foot = { fireworks: 170, remember: 350, condolence: 170, malawi: 235, easter: 270, christmas: 160, eid: 270, birthday: 130, flowers: 130, congrats: 225, labour: 170, hearts: 150, africa: 190, graduation: 190, justice: 350 }[t.art] ?? 100;
-  const room = H - foot - top, width = W * ({ birthday: 0.7, flowers: 0.7, condolence: 0.6 }[t.art] ?? 0.76), hasContact = Boolean(firm);
+  const art = v.art ? t.art : "";
+  const top = { fireworks: 250, christmas: 170, birthday: 150, malawi: 240, flowers: 120, eid: 150, congrats: 190, labour: 170, hearts: 150, africa: 190, graduation: 230 }[art] ?? 90;
+  const foot = { fireworks: 170, remember: 350, condolence: 170, malawi: 235, easter: 270, christmas: 160, eid: 270, birthday: 130, flowers: 130, congrats: 225, labour: 170, hearts: 150, africa: 190, graduation: 190, justice: 350 }[art] ?? 100;
+  const room = H - foot - top, width = W * ({ birthday: 0.7, flowers: 0.7, condolence: 0.6 }[art] ?? 0.76), hasContact = Boolean(firm);
   let plan;
   for (let k = v.size === "story" ? 1.3 : 1.18; k > 0.3; k -= 0.04) {
     const rows = [], add = (text, font, size, colour, gap, lead = 1.2, letters = 0) => {
@@ -314,11 +338,11 @@ export function drawPoster(canvas, v, { firm, logo, photo }, scale = 1) {
       const parts = balance(g, text, width), widest = Math.max(...parts.map(r => g.measureText(r).width));
       rows.push({ parts, font: font(s), size: s, colour, gap: gap * k, lead, letters: letters * k, over: widest > width });
     };
-    add(String(v.top || "").toUpperCase(), s => `700 ${s}px ${SANS}`, 27, p.dark ? p.accent : p.soft, 0, 1.35, 4);
+    add(String(v.top || "").toUpperCase(), s => `700 ${s}px ${SANS}`, 27, p.top, 0, 1.35, 4);
     add(v.heading, v.script ? s => `400 ${s}px ${SCRIPT}` : s => `600 ${s}px ${SERIF}`, v.script ? 148 : 92, p.ink, 26, v.script ? 0.98 : 1.12);
-    add(v.name, s => `600 ${s}px ${SERIF}`, 74, p.dark ? p.accent : p.ink, v.script ? 34 : 22, 1.15);
+    add(v.name, s => `600 ${s}px ${SERIF}`, 74, p.name, v.script ? 34 : 22, 1.15);
     add(v.message, s => `500 ${s}px ${SANS}`, 34, p.soft, v.script && !v.name ? 46 : 32, 1.5);
-    const pic = photo && !behindAll ? 330 * k : 0, lh = 128 * k, contact = hasContact ? 116 * k : 0;
+    const pic = photo ? 330 * k : 0, lh = 128 * k, contact = hasContact ? 116 * k : 0;
     const total = lh + 24 * k + (pic ? pic + 34 * k : 0) + rows.reduce((n, r) => n + r.gap + r.parts.length * r.size * r.lead, 0) + contact;
     plan = { rows, pic, lh, total, contact, k };
     if (total <= room && !rows.some(r => r.over)) break;
@@ -333,9 +357,11 @@ export function drawPoster(canvas, v, { firm, logo, photo }, scale = 1) {
     dot(g, x, y + r, r + 10, p.accent); g.save(); g.beginPath(); g.arc(x, y + r, r, 0, TAU); g.clip();
     g.drawImage(photo, (photo.width - s) / 2, Math.max(0, (photo.height - s) * 0.3), s, s, x - r, y, pic, pic); g.restore(); y += pic + 34 * k;
   }
+  if (back) { g.shadowColor = p.bg[1]; g.shadowBlur = 16 * scale; } // lifts the words off a busy picture
   for (const r of rows) {
     y += r.gap; g.font = r.font; g.fillStyle = r.colour; spaced(g, r.letters);
-    for (const part of r.parts) { g.fillText(part, x + r.letters / 2, y + r.size * (r.lead * 0.5 + 0.34)); y += r.size * r.lead; }
+    for (const part of r.parts) { for (let n = back ? 3 : 1; n; n--) g.fillText(part, x + r.letters / 2, y + r.size * (r.lead * 0.5 + 0.34)); // more times, a stronger edge
+      y += r.size * r.lead; }
   }
   spaced(g, 0);
   if (hasContact) {

@@ -152,5 +152,7 @@ main .link{color:var(--brand)}
 .thumb canvas{display:block;width:100%;border-radius:4px;margin-bottom:6px}.thumb:hover{border-color:#98a3af}.thumb.chosen{border-color:var(--gold);background:var(--blue-bg);font-weight:600}
 .poster{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 18px;align-items:start}.sheet-poster{display:block;width:auto;max-width:100%;max-height:78vh;margin:0 auto 16px;border-radius:6px;box-shadow:0 2px 14px #16263f33}
 @media(max-width:860px){.poster{grid-template-columns:minmax(0,1fr)}}
-.place{border:0;margin:12px 0;padding:0}.place label{display:block;font-weight:400}.place input{width:auto;min-height:0;margin-right:6px}
+.swatches{display:flex;flex-wrap:wrap;gap:10px 22px;margin-bottom:12px}.swatches label{display:flex;align-items:center;gap:8px;font-weight:600;font-size:.93rem;cursor:pointer}.swatches input{width:46px;height:42px;padding:3px;cursor:pointer}
+.quick{margin:0 0 20px}.poster h3{margin-top:6px}.pick{margin-bottom:16px}.cover{margin-bottom:16px}.cover input{padding:0;min-height:30px;border:0;accent-color:var(--brand)}
 .thumb{align-self:start}.set-of+.set-of{margin-top:20px}.after{margin-top:12px}
+@media(min-width:861px){.poster>section:last-child{position:sticky;top:16px}}
