@@ -14,6 +14,7 @@ import appointments, { publicRoutes } from "./routes/appointments.js";
 import invoices from "./routes/invoices.js";
 import admin from "./routes/admin.js";
 import reset from "./routes/reset.js";
+import parts from "./parts.js";
 import email from "./routes/email.js";
 import website, { publicGallery } from "./routes/website.js";
 import notices from "./notices.js";
@@ -50,6 +51,7 @@ export function createApp() {
   api.use(sessions());
   api.get("/notifications", background);
   api.use(loadUser, guard);
+  api.use(parts); // large uploads arrive in pieces
   api.use(authRoutes);
   api.use("/public", publicRoutes, publicGallery, reset);
   api.use(home);

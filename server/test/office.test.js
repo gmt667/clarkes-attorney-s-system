@@ -22,7 +22,7 @@ config.ALLOWED_HOSTS = ["127.0.0.1"];
 const { migrate } = await import("../scripts/migrate.js");
 const { default: request } = await import("supertest");
 const { createApp } = await import("../app.js");
-const { abilities, prefsOf, isQuiet } = await import("../../shared/choices.js");
+const { abilities, prefsOf, isQuiet, PICTURE_KINDS } = await import("../../shared/choices.js");
 const { pool, one, q, nextNumber } = await import("../db.js");
 const { hashPassword } = await import("../auth.js");
 const { totp, base32 } = await import("../twofactor.js");
@@ -967,4 +967,35 @@ test("sign-in works behind a web server on the same machine, and forged sites ar
     const other = await request(app).get("/api/me").set("Host", "127.0.0.1").set("X-Forwarded-Host", "unknown.example.org");
     assert.equal(other.status, 400, "addresses not in ALLOWED_HOSTS are refused");
   } finally { config.ALLOWED_HOSTS = saved; }
+});
+
+test("large uploads can be sent in pieces", async () => {
+  const s = await as("partner"), other = await as("lawyer"), id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  const send = async (buf, type) => {
+    const count = Math.ceil(buf.length / 40_000);
+    for (let n = 0; n < count; n++)
+      assert.equal((await s.raw("post", `/parts/${id}/${n}`).set("Content-Type", "application/octet-stream").send(buf.subarray(n * 40_000, (n + 1) * 40_000))).status, 200);
+    return { "X-Parts": id, "X-Parts-Count": String(count), "X-Parts-Type": type };
+  };
+  // A picture larger than the server accepts in one go
+  const picture = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(300_000, 7)]);
+  const form = Buffer.concat([
+    Buffer.from('--XX\r\nContent-Disposition: form-data; name="title"\r\n\r\nBig poster\r\n--XX\r\nContent-Disposition: form-data; name="category"\r\n\r\n'),
+    Buffer.from(PICTURE_KINDS[0][0]),
+    Buffer.from('\r\n--XX\r\nContent-Disposition: form-data; name="file"; filename="p.jpg"\r\nContent-Type: image/jpeg\r\n\r\n'),
+    picture, Buffer.from("\r\n--XX--\r\n")]);
+  let headers = await send(form, "multipart/form-data; boundary=XX");
+  // Nobody else can use them
+  assert.equal((await other.raw("post", "/clients").set(headers)).status, 400);
+  const posted = await s.raw("post", "/website").set(headers);
+  assert.equal(posted.status, 201, JSON.stringify(posted.body));
+  const saved = await s.raw("get", `/public/gallery/${posted.body.id}`).buffer(true).parse((res, done) => {
+    const got = []; res.on("data", c => got.push(c)); res.on("end", () => done(null, Buffer.concat(got)));
+  });
+  assert.ok(picture.equals(saved.body));
+  // Ordinary saves too
+  headers = await send(Buffer.from(JSON.stringify({ name: "Sent In Pieces", kind: "person", notes: "x".repeat(90_000) })), "application/json");
+  assert.equal((await s.raw("post", "/clients").set(headers)).status, 201);
+  // Pieces are used once
+  assert.equal((await s.raw("post", "/clients").set(headers)).status, 400);
 });
