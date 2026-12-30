@@ -15,6 +15,8 @@ import admin from "./routes/admin.js";
 import reset from "./routes/reset.js";
 import website, { publicGallery } from "./routes/website.js";
 import notices from "./notices.js";
+import visits from "./visits.js";
+import twoFactor from "./twofactor.js";
 
 // Inline style attributes are allowed for text alignment in letters (the editor sets them); scripts stay locked to this site.
 const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'self'; object-src 'none'";
@@ -45,7 +47,7 @@ export function createApp() {
   api.use(authRoutes);
   api.use("/public", publicRoutes, publicGallery, reset);
   api.use(home);
-  api.use(notices);
+  api.use(notices, visits, twoFactor);
   api.use("/website", website);
   api.use("/clients", clients);
   api.use("/matters", matters);

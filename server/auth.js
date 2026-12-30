@@ -7,6 +7,7 @@ import bcrypt from "bcryptjs";
 import { config } from "./config.js";
 import { pool, one, q, log } from "./db.js";
 import { HttpError, Invalid, REQUIRED } from "./check.js";
+import { checkCode, WRONG_CODE } from "./twofactor.js";
 import { abilities, label, ROLES } from "../shared/choices.js";
 
 export const LOCK_AFTER = 5, LOCK_MINUTES = 15;
@@ -41,7 +42,7 @@ export function userOut(u) {
   return {
     id: u.id, username: u.username, first_name: u.first_name, last_name: u.last_name,
     name: `${u.first_name} ${u.last_name}`.trim() || u.username,
-    role: u.role, role_label: label(ROLES, u.role), must_change_password: u.must_change_password, can: abilities(u.role),
+    role: u.role, role_label: label(ROLES, u.role), must_change_password: u.must_change_password, two_factor: Boolean(u.totp_secret), can: abilities(u.role),
   };
 }
 
@@ -55,7 +56,7 @@ export async function loadUser(req, res, next) {
   next();
 }
 
-const OPEN = new Set(["/login", "/logout", "/me", "/public/firm", "/public/book", "/public/enquiry", "/public/gallery", "/public/forgot", "/public/reset"]);
+const OPEN = new Set(["/login", "/login/code", "/logout", "/me", "/public/firm", "/public/book", "/public/enquiry", "/public/gallery", "/public/forgot", "/public/reset"]);
 const OPEN_PREFIX = ["/public/reset/", "/public/gallery/"];
 const PASSWORD_ONLY = new Set(["/me", "/password", "/logout"]);
 
@@ -119,14 +120,28 @@ export function passwordProblems(pw, person = {}) {
 export const hashPassword = pw => bcrypt.hash(pw, config.BCRYPT_ROUNDS);
 const DUMMY = bcrypt.hashSync("not-a-real-password", 4);
 
-function begin(req, u) {
+function begin(req, values) {
   return new Promise((resolve, reject) => req.session.regenerate(err => {
     if (err) return reject(err);
-    req.session.uid = u.id;
-    req.session.pw = stamp(u.password);
+    Object.assign(req.session, values);
     req.session.save(e => (e ? reject(e) : resolve()));
   }));
 }
+
+/** Five wrong passwords or codes in 15 minutes lock the username for a while. */
+async function checkLock(username) {
+  const { n } = await one(`SELECT COUNT(*) AS n FROM login_failures WHERE username = $1 AND at >= now() - interval '${LOCK_MINUTES} minutes'`, [username]);
+  if (n >= LOCK_AFTER) throw new Invalid({ _: `Too many wrong attempts. Try again in ${LOCK_MINUTES} minutes.` });
+}
+
+/** The last step of signing in. Tells them when their account was used before, so they notice if it was not them. */
+async function signIn(req, u) {
+  await q("DELETE FROM login_failures WHERE username = $1", [u.username]);
+  await q("UPDATE users SET last_login = now() WHERE id = $1", [u.id]);
+  await begin(req, { uid: u.id, pw: stamp(u.password) });
+  return { user: userOut(u), last_login: u.last_login };
+}
+const CODE_MINUTES = 10;
 
 export const authRoutes = express.Router();
 
@@ -142,18 +157,35 @@ authRoutes.post("/login", async (req, res) => {
   if (!name) errors.username = REQUIRED;
   if (!pw) errors.password = REQUIRED;
   if (Object.keys(errors).length) throw new Invalid(errors);
-  const recent = await one(`SELECT COUNT(*) AS n FROM login_failures WHERE username = $1 AND at >= now() - interval '${LOCK_MINUTES} minutes'`, [name]);
-  if (recent.n >= LOCK_AFTER) throw new Invalid({ _: `Too many wrong attempts. Try again in ${LOCK_MINUTES} minutes.` });
+  await checkLock(name);
   const u = await one("SELECT * FROM users WHERE username = $1", [name]);
   const match = await bcrypt.compare(pw, u?.password?.startsWith("$2") ? u.password : DUMMY).catch(() => false) && Boolean(u?.password?.startsWith("$2"));
   if (!u || !match || !u.is_active) {
     await q("INSERT INTO login_failures (username) VALUES ($1)", [name]);
     throw new Invalid({ _: "Please enter a correct username and password. Note that both fields may be case-sensitive." });
   }
-  await q("DELETE FROM login_failures WHERE username = $1", [name]);
-  await q("UPDATE users SET last_login = now() WHERE id = $1", [u.id]);
-  await begin(req, u);
-  res.json({ user: userOut(u) });
+  if (u.totp_secret) {
+    // The password alone opens nothing. Wrong tries still count until the code is right too.
+    await begin(req, { half: { id: u.id, pw: stamp(u.password), at: Date.now() } });
+    return res.json({ need_code: true });
+  }
+  res.json(await signIn(req, u));
+});
+
+/** The second step, for staff with two-factor sign-in on. */
+authRoutes.post("/login/code", async (req, res) => {
+  const half = req.session?.half;
+  const u = half && Date.now() - half.at < CODE_MINUTES * 60000 && await one("SELECT * FROM users WHERE id = $1 AND is_active", [half.id]);
+  if (!u || half.pw !== stamp(u.password)) throw new Invalid({ _: "That took too long. Type your password again." });
+  if (!String(req.body.code || "").trim()) throw new Invalid({ code: REQUIRED });
+  await checkLock(u.username);
+  const how = u.totp_secret ? await checkCode(u.id, req.body.code) : "off"; // turned off by the administrator a moment ago
+  if (!how) {
+    await q("INSERT INTO login_failures (username) VALUES ($1)", [u.username]);
+    throw new Invalid({ code: WRONG_CODE });
+  }
+  if (how === "backup") await log(u.id, "Signed in with a backup code");
+  res.json(await signIn(req, u));
 });
 
 authRoutes.post("/logout", (req, res) => {

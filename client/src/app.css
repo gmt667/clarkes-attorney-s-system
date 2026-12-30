@@ -161,3 +161,7 @@ main .link{color:var(--brand)}
 .jobs{list-style:none;margin:0 0 8px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:0 18px;align-items:stretch}
 .job{display:flex;flex-direction:column}.job h3{margin:2px 0 8px}.job p{margin:0}.job dl{margin:0 0 14px}.job .btn{margin-top:auto;text-align:center}.job-when{font-size:1.25rem;font-weight:700}.job-when .dim{font-weight:400}
 .jobs-count{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px}.jobs-count p{padding:0}
+
+/* Who used this page before */
+.used{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;font-size:.88rem;color:var(--dim);margin:0 0 12px;max-width:none}.used .link{font:inherit;color:var(--brand);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}.used summary{cursor:pointer}.used ul{list-style:none;margin:4px 0 0;padding:0}
+.qr{display:block;border:1px solid var(--line);border-radius:6px;margin:0 0 12px;max-width:100%;height:auto}.codes{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;list-style:none;padding:0;margin:0 0 16px;font-size:1.1rem}

@@ -12,10 +12,10 @@ export function StaffList() {
       <Head title="Staff"><Link className="btn" to="/staff/new">New staff account</Link></Head>
       <Loaded state={state}>{d => (
         <div className="card"><div className="scroll"><table>
-          <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Email</th><th>Last sign-in</th><th>Can sign in</th></tr></thead>
+          <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Email</th><th>Last sign-in</th><th>Two-factor</th><th>Can sign in</th></tr></thead>
           <tbody>{d.staff.map(s => <tr key={s.id}><td><Link to={`/staff/${s.id}`}>{s.name}</Link></td><td>{s.username}</td><td>{s.role_label}</td>
             <td>{s.email || "None, so no reminders"}</td><td>{s.last_login ? fmt(s.last_login, "j M Y, H:i") : "Never"}{s.must_change_password && <span className="dim"> (must choose a password)</span>}</td>
-            <td>{s.is_active ? "Yes" : <b>Suspended</b>}</td></tr>)}</tbody>
+            <td>{s.two_factor ? "On" : "Off"}</td><td>{s.is_active ? "Yes" : <b>Suspended</b>}</td></tr>)}</tbody>
         </table></div></div>
       )}</Loaded>
       <section className="card"><h2>What each role can do</h2><dl className="long">
@@ -113,6 +113,8 @@ function AccountActions({ s, onPassword }) {
   });
   const suspend = on => act(on ? `Let ${name} sign in again?` : `Suspend ${name}? They are signed out at once and cannot sign in until reactivated. Their work stays on file.`,
     async () => go("/staff", (await post(`/staff/${s.id}/${on ? "reactivate" : "suspend"}`)).message));
+  const noPhone = () => act(`Turn off two-factor sign-in for ${name}? Do this only if you are sure it is really them asking.`,
+    async () => go("/staff", (await post(`/staff/${s.id}/two-factor-off`)).message));
   const remove = () => act(`Delete the account of ${name} for good? This cannot be undone.`,
     async () => go("/staff", (await del(`/staff/${s.id}`)).message));
   return (
@@ -123,6 +125,7 @@ function AccountActions({ s, onPassword }) {
         {s.is_active
           ? <button className="btn quiet danger" type="button" disabled={busy} onClick={() => suspend(false)}>Suspend</button>
           : <button className="btn quiet" type="button" disabled={busy} onClick={() => suspend(true)}>Reactivate</button>}
+        {s.two_factor && <button className="btn quiet" type="button" disabled={busy} onClick={noPhone}>Turn off two-factor</button>}
         {s.can_delete && <button className="btn quiet danger" type="button" disabled={busy} onClick={remove}>Delete account</button>}
       </div>
       <p className="dim">Reset password makes a new temporary password to send them; they choose their own when they sign in.

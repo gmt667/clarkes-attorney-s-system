@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
-import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { Link, Navigate, useSearchParams } from "react-router";
 import { api, post } from "../api.js";
 import { InstallOffer } from "../install.jsx";
-import { Fields, Head, useForm, useGo, useSession } from "../ui.jsx";
+import { Fields, Head, Loaded, fmt, useForm, useGo, useLoad, useSession } from "../ui.jsx";
 
 export function Public({ title, watermark, below, children }) {
   const { firm } = useSession();
@@ -16,14 +16,34 @@ const safeNext = n => (n && n.startsWith("/") && !n.startsWith("//") ? n : "/");
 export function Login() {
   const { user, reload } = useSession();
   const [params] = useSearchParams();
-  const navigate = useNavigate();
   const form = useForm({ username: "", password: "" });
-  if (user) return <Navigate to={safeNext(params.get("next"))} replace />;
+  const arrival = useRef(undefined); // the message for the first page
+  const second = useForm({ code: "" });
+  const [half, setHalf] = useState(false); // the password was right, and a code from their phone is still needed
+  if (user) return <Navigate to={safeNext(params.get("next"))} replace state={arrival.current} />; // someone new is sent on to choose a password
   const submit = e => form.submit(e, async v => {
     const r = await post("/login", v);
-    await reload();
-    navigate(r.user.must_change_password ? "/password" : safeNext(params.get("next")), { replace: true });
+    if (r.need_code) { second.setValues({ code: "" }); second.setErrors(null); return setHalf(true); }
+    return enter(r);
   });
+  async function enter(r) {
+    if (r.last_login) arrival.current = { kind: "info", flash: `Your account was last used on ${fmt(r.last_login, "j M Y")} at ${fmt(r.last_login, "H:i")}. If that was not you, change your password and tell the administrator.` };
+    await reload();
+  }
+  if (half) return (
+    <Public title="Code from your phone" watermark>
+      <h1>Code from your phone</h1>
+      <p>Open your authenticator app and type the 6-digit code for Clarkes Office.</p>
+      <form className="stack" onSubmit={e => second.submit(e, async v => enter(await post("/login/code", v)))} noValidate>
+        <Fields values={second.values} set={second.set} errors={second.errors} spec={[
+          { name: "code", label: "Code", required: true, wide: true, autoComplete: "one-time-code", help: "No phone with you? Type one of your backup codes instead." },
+        ]} />
+        <button className="btn" disabled={second.busy}>Sign in</button>
+      </form>
+      <p><button className="link" type="button" onClick={() => { form.set("password", ""); setHalf(false); }}>Start again</button></p>
+      <p className="dim">Lost your phone and your codes? Ask the administrator to turn this off for you.</p>
+    </Public>
+  );
   return (
     <Public title="Sign in" watermark below={<InstallOffer />}>
       <h1>Sign in</h1>
@@ -65,6 +85,57 @@ export function Password() {
         ]} />
         <div className="acts"><button className="btn" disabled={form.busy}>{first ? "Save and continue" : "Change password"}</button></div>
       </form>
+    </>
+  );
+}
+
+/** Optional: each person turns it on or off for their own account. */
+export function TwoFactor() {
+  const { reload } = useSession();
+  const state = useLoad("/two-factor");
+  const form = useForm({ password: "", code: "" });
+  const [setup, setSetup] = useState(null), [codes, setCodes] = useState(null), [note, setNote] = useState(null);
+  const clear = () => form.setValues({ password: "", code: "" });
+  const start = e => form.submit(e, async v => { setNote(null); setSetup(await post("/two-factor/start", v)); clear(); });
+  const confirmCode = e => form.submit(e, async v => { setCodes((await post("/two-factor/confirm", v)).codes); setSetup(null); clear(); await reload(); state.reload(); });
+  const off = e => form.submit(e, async v => { await post("/two-factor/off", v); clear(); setNote("Two-factor sign-in is off."); await reload(); state.reload(); });
+  const password = { name: "password", label: "Your password", type: "password", required: true, wide: true, autoComplete: "current-password" };
+  if (codes) return (
+    <><Head title="Two-factor sign-in is on" />
+      <section className="card narrow"><h2>Write down your backup codes</h2>
+        <p>If you lose your phone, one of these signs you in. Each works once. Keep them somewhere safe, not on the same phone. <b>They are not shown again.</b></p>
+        <ul className="codes">{codes.map(c => <li key={c}><code>{c}</code></li>)}</ul>
+        <div className="acts"><button className="btn" type="button" onClick={() => setCodes(null)}>I have written them down</button><button className="btn quiet" type="button" onClick={() => print()}>Print</button></div>
+      </section></>
+  );
+  return (
+    <>
+      <Head title="Two-factor sign-in" sub="Optional. It protects your account even if someone learns your password." />
+      {note && <p className="msg success" role="status">{note}</p>}
+      <Loaded state={state}>{d => d.on ? (
+        <form className="card narrow" onSubmit={off} noValidate>
+          <p>It is <b>on</b>. When you sign in, you type your password and then a code from your phone. You have {d.backup_codes} backup code{d.backup_codes === 1 ? "" : "s"} left.</p>
+          <p className="dim">New phone, or no backup codes left? Turn it off, then on again.</p>
+          <Fields values={form.values} set={form.set} errors={form.errors} spec={[password]} />
+          <button className="btn quiet danger" disabled={form.busy}>Turn off</button>
+        </form>
+      ) : setup ? (
+        <form className="card narrow" onSubmit={confirmCode} noValidate>
+          <h2>1. Scan this with your authenticator app</h2>
+          <img className="qr" src={setup.qr} alt="Code to scan with your authenticator app" width="240" height="240" />
+          <p className="dim">On this phone, or cannot scan? In the app choose to enter a setup key, and type:<br /><code>{setup.secret}</code></p>
+          <h2>2. Type the 6-digit code the app shows</h2>
+          <Fields values={form.values} set={form.set} errors={form.errors} spec={[{ name: "code", label: "Code", required: true, wide: true, autoComplete: "one-time-code" }]} />
+          <div className="acts"><button className="btn" disabled={form.busy}>Turn on</button><button className="btn quiet" type="button" onClick={() => { setSetup(null); clear(); form.setErrors(null); }}>Cancel</button></div>
+        </form>
+      ) : (
+        <form className="card narrow" onSubmit={start} noValidate>
+          <p>It is <b>off</b>. If you turn it on, you will type a 6-digit code from your phone each time you sign in, after your password.</p>
+          <p>First install a free app on your phone: <b>Google Authenticator</b> or <b>Microsoft Authenticator</b>. It works without internet.</p>
+          <Fields values={form.values} set={form.set} errors={form.errors} spec={[password]} />
+          <button className="btn" disabled={form.busy}>Turn on</button>
+        </form>
+      )}</Loaded>
     </>
   );
 }

@@ -58,6 +58,16 @@ Both see and do everything, including staff accounts, settings and the activity 
 - **Intern**: add them on a case's **Edit** page. They see only those cases.
 - **Process server** and **Logistics**: add a date on the case, choose **Serving papers** or **Delivery or errand**, and pick them as the person responsible. They see only their own tasks, record what happened, and the lead lawyer is told. Logistics do not see whose case it is, so do not put a client's name in the title of an errand.
 
+### Two-factor sign-in (optional)
+
+Each person can turn it on for themselves with **Two-factor sign-in** in the menu. After the password they type a 6-digit code from an authenticator app on their phone. They also get 8 backup codes, each of which works once. If someone loses both, the administrator opens their account under **Staff** and presses **Turn off two-factor**. Changing `SECRET_KEY` in `.env` stops the app codes working, though backup codes still do.
+
+After signing in, everyone is told when their account was last used, so they notice if it was not them.
+
+### Who used a page before
+
+Lists and records (a case, a client, an invoice and so on) say who used that page last and when. Each page keeps its own record, and only people who may open a page can see it. **Hide** hides the line on that device only; the visit is still recorded.
+
 ### Forgot password
 
 The sign-in page has **Forgot your password?** The person types their username, company email or phone number.

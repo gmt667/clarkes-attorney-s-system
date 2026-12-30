@@ -4,6 +4,7 @@ import { all, one, q, tx, params, paged, log } from "../db.js";
 import { Form, HttpError, Invalid, notFound, toId } from "../check.js";
 import { allow } from "../access.js";
 import { hashPassword, passwordProblems, tempPassword } from "../auth.js";
+import { turnOff } from "../twofactor.js";
 import { config } from "../config.js";
 import { ROLES, abilities, label } from "../../shared/choices.js";
 
@@ -11,7 +12,7 @@ const r = express.Router();
 export default r;
 const admin = allow("administers");
 
-const STAFF = "SELECT id, username, first_name, last_name, email, phone, role, is_active, must_change_password, last_login, uname(u) AS name FROM users u";
+const STAFF = "SELECT id, username, first_name, last_name, email, phone, role, is_active, must_change_password, last_login, totp_secret IS NOT NULL AS two_factor, uname(u) AS name FROM users u";
 const staffOut = s => ({ ...s, role_label: label(ROLES, s.role) });
 
 r.get("/staff", admin, async (req, res) => {
@@ -27,11 +28,12 @@ async function staffById(rawId) {
 
 /** True if anything on file points at this person (clients, cases, notes, documents, dates, invoices, payments...). */
 async function hasWork(id) {
-  // Read from the database itself, so a table added later is checked too. The log and reset links do not count.
+  // Read from the database itself, so a table added later is checked too. The log does not count,
+  // nor does what is deleted with the account: notices, reset links, page visits.
   const refs = await all(`SELECT c.conrelid::regclass::text AS tbl, quote_ident(a.attname) AS col
     FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
     WHERE c.contype = 'f' AND c.confrelid = 'users'::regclass
-      AND c.conrelid NOT IN ('audit_log'::regclass, 'password_resets'::regclass)`);
+      AND c.confdeltype <> 'c' AND c.conrelid <> 'audit_log'::regclass`);
   for (const { tbl, col } of refs) if (await one(`SELECT 1 FROM ${tbl} WHERE ${col} = $1 LIMIT 1`, [id])) return true;
   return false;
 }
@@ -51,6 +53,15 @@ r.post("/staff/:id/password", admin, async (req, res) => {
   await q("DELETE FROM login_failures WHERE username = $1", [s.username]); // also lifts a sign-in lock
   await log(req.user.id, `Reset the password of staff account ${s.username}`);
   res.json({ staff: staffOut(s), password: pw });
+});
+
+/** For someone who lost their phone and their backup codes. */
+r.post("/staff/:id/two-factor-off", admin, async (req, res) => {
+  const s = await staffById(req.params.id);
+  if (s.id === req.user.id) throw new HttpError(400, "Turn off your own from Two-factor sign-in in your menu.");
+  await turnOff(s.id);
+  await log(req.user.id, `Turned off two-factor sign-in for staff account ${s.username}`);
+  res.json({ message: `${s.name} can now sign in with only the password. Ask them to turn two-factor sign-in on again.` });
 });
 
 r.post(["/staff/:id/suspend", "/staff/:id/reactivate"], admin, async (req, res) => {

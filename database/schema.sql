@@ -265,6 +265,23 @@ CREATE TABLE IF NOT EXISTS site_pictures (
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
 ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('partner', 'admin', 'lawyer', 'secretary', 'accounts', 'intern', 'process', 'logistics'));
 
+-- Two-factor sign-in, for staff who turn it on. The secret is encrypted; only hashes of the backup codes are kept.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_step bigint NOT NULL DEFAULT 0; -- the last code used, so none works twice
+CREATE TABLE IF NOT EXISTS backup_codes (
+  user_id int NOT NULL REFERENCES users ON DELETE CASCADE,
+  code_hash char(64) NOT NULL,
+  PRIMARY KEY (user_id, code_hash)
+);
+
+-- When each person last opened each page, for the "used before you" line.
+CREATE TABLE IF NOT EXISTS page_visits (
+  page varchar(60) NOT NULL,
+  user_id int NOT NULL REFERENCES users ON DELETE CASCADE,
+  at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (page, user_id)
+);
+
 -- Appointments used to have one lawyer, kept on the appointment itself. Moves them across once.
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'appointments' AND column_name = 'lawyer_id') THEN

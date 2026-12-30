@@ -25,6 +25,7 @@ const { createApp } = await import("../app.js");
 const { abilities } = await import("../../shared/choices.js");
 const { pool, one, q, nextNumber } = await import("../db.js");
 const { hashPassword } = await import("../auth.js");
+const { totp, base32 } = await import("../twofactor.js");
 const { sendReminders } = await import("../scripts/send-reminders.js");
 const { localDate, addDays, fromLocal, toLocalInput } = await import("../../shared/time.js");
 
@@ -89,6 +90,81 @@ test("every page needs a sign-in", async () => {
   const me = await a.get("/me");
   assert.equal(me.status, 200);
   assert.equal(me.body.user, null);
+});
+
+test("codes match the published examples (RFC 6238)", () => {
+  const secret = base32(Buffer.from("12345678901234567890"));
+  for (const [t, code] of [[59, "287082"], [1111111109, "081804"], [1234567890, "005924"], [20000000000, "353130"]]) assert.equal(totp(secret, Math.floor(t / 30)), code);
+});
+
+test("two-factor sign-in is optional, and the password alone is not enough once it is on", async () => {
+  const s = await as("lawyer"), step = () => Math.floor(Date.now() / 30000);
+  assert.deepEqual((await s.get("/two-factor")).body, { on: false, backup_codes: 0 });
+  assert.equal((await s.post("/two-factor/start", { password: "wrong" })).status, 400);
+  const setup = (await s.post("/two-factor/start", { password: PW })).body, secret = setup.secret.replace(/ /g, "");
+  assert.match(setup.qr, /^data:image\/png/);
+  assert.equal((await s.get("/me")).body.user.two_factor, false); // nothing yet
+  assert.equal((await s.post("/two-factor/confirm", { code: "000" })).status, 400);
+  const used = totp(secret, step() - 1);
+  const { codes } = (await s.post("/two-factor/confirm", { code: used })).body;
+  assert.equal(codes.length, 8);
+  const row = await one("SELECT totp_secret FROM users WHERE id = $1", [U.lawyer.id]);
+  assert.ok(!row.totp_secret.includes(secret));
+  assert.ok(!JSON.stringify((await (await as("partner")).get("/staff")).body).includes(row.totp_secret));
+
+  const a = anon(), login = () => a.post("/login", { username: "law", password: PW });
+  assert.deepEqual((await login()).body, { need_code: true });
+  assert.equal((await a.get("/clients")).status, 401);
+  assert.equal((await a.get("/me")).body.user, null);
+  assert.equal((await a.post("/login/code", { code: used })).status, 400); // each code works once
+  const good = totp(secret, step());
+  assert.equal((await a.post("/login/code", { code: good })).body.user.id, U.lawyer.id);
+  assert.equal((await a.get("/clients")).status, 200);
+  const b = anon();
+  await b.post("/login", { username: "law", password: PW });
+  assert.equal((await b.post("/login/code", { code: good })).status, 400);
+  assert.equal((await b.post("/login/code", { code: codes[0].toUpperCase() })).status, 200);
+  const d = anon();
+  await d.post("/login", { username: "law", password: PW });
+  for (let i = 0; i < 4; i++) assert.equal((await d.post("/login/code", { code: codes[0] })).status, 400);
+  // Typing the right password again does not give more tries.
+  await d.post("/login", { username: "law", password: PW });
+  await d.post("/login/code", { code: "abcde-fghij" });
+  assert.match((await d.post("/login/code", { code: codes[1] })).body.errors._, /Too many/);
+  assert.match((await anon().post("/login/code", { code: codes[1] })).body.errors._, /password again/);
+  await q("DELETE FROM login_failures");
+  // Only the administrator can turn it off for someone else, and only with the password for yourself.
+  assert.equal((await (await as("secretary")).post(`/staff/${U.lawyer.id}/two-factor-off`)).status, 403);
+  assert.equal((await a.post("/two-factor/off", {})).status, 400);
+  assert.equal((await (await as("partner")).post(`/staff/${U.lawyer.id}/two-factor-off`)).status, 200);
+  assert.deepEqual((await s.get("/two-factor")).body, { on: false, backup_codes: 0 });
+  assert.ok((await login()).body.last_login);
+});
+
+test("each page says who used it before, only to people who may open it", async () => {
+  const p = await as("partner"), l = await as("lawyer"), o = await as("other"), acc = await as("accounts");
+  const visit = async (s, page) => { const r = await s.post("/visits", { page }); return r.status === 200 ? r.body.others.map(x => x.name) : r.status; };
+  assert.deepEqual(await visit(p, `/matters/${m.id}`), 404); // not an address of a page
+  assert.deepEqual(await visit(p, `/cases/${m.id}`), []);
+  assert.deepEqual(await visit(p, `/cases/${m.id}`), []); // not told about themselves
+  assert.deepEqual(await visit(l, `/cases/${m.id}/edit`), ["pat"]);
+  assert.deepEqual(await visit(p, `/cases/${m.id}`), ["law"]);
+  assert.deepEqual(await visit(p, `/cases/${m2.id}`), []); // each page on its own
+  const e = await event(), i = await invoice("issued"), t = await one("INSERT INTO appointments (name, phone) VALUES ('A', '1') RETURNING id");
+  const doc = await one("INSERT INTO documents (matter_id, title, kind, uploaded_by) VALUES ($1, 'D', 'letter', $2) RETURNING id", [m.id, U.lawyer.id]);
+  for (const page of [`/cases/${m.id}`, `/clients/${c.id}`, `/dates/${e.id}`, `/invoices/${i.id}`, `/appointments/${t.id}`, `/documents/${doc.id}`]) {
+    assert.ok(Array.isArray(await visit(p, page)), page);
+    assert.equal(await visit(o, page), 404, page);
+  }
+  assert.ok(Array.isArray(await visit(acc, `/invoices/${i.id}`)));
+  for (const page of [`/documents/${doc.id}`, `/dates/${e.id}`, "/appointments", "/staff"]) assert.equal(await visit(acc, page), 404, page);
+  for (const page of ["/staff", `/staff/${U.other.id}`, "/activity", "/constructor", "/cases/1;x", ""]) assert.equal(await visit(l, page), 404, page);
+  assert.equal((await anon().post("/visits", { page: "/cases" })).status, 401);
+  // Opening pages is not work on file, so a mistaken account can still be deleted.
+  const extra = await one("INSERT INTO users (username, first_name, role, email, password) VALUES ('x', 'x', 'lawyer', 'x@example.com', 'x') RETURNING id");
+  await q("INSERT INTO page_visits (page, user_id) VALUES ('/cases', $1)", [extra.id]);
+  await q("INSERT INTO notices (user_id, key, title) VALUES ($1, 'k', 't')", [extra.id]);
+  assert.equal((await p.raw("delete", `/staff/${extra.id}`)).status, 200);
 });
 
 test("changes need the office header", async () => {

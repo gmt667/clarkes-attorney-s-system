@@ -3,8 +3,9 @@ import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigat
 import { api, post } from "./api.js";
 import { Session, Denied, Flash, NotFound, useSession } from "./ui.jsx";
 import { Bell } from "./notices.jsx";
+import { UsedBefore } from "./visits.jsx";
 import { InstallLink, InstallOffer } from "./install.jsx";
-import { Login, Password, Forgot, Reset } from "./pages/auth.jsx";
+import { Login, Password, Forgot, Reset, TwoFactor } from "./pages/auth.jsx";
 import { Dashboard, Search, Conflicts } from "./pages/home.jsx";
 import { ClientList, ClientDetail, ClientForm } from "./pages/clients.jsx";
 import { MatterList, MatterDetail, MatterForm } from "./pages/cases.jsx";
@@ -34,6 +35,7 @@ export default function App() {
         <Route element={<Shell />}>
           <Route index element={<Dashboard />} />
           <Route path="password" element={<Password />} />
+          <Route path="two-factor" element={<TwoFactor />} />
           <Route path="search" element={<Search />} />
           <Route path="conflict-check" element={<Conflicts />} />
           <Route path="clients" element={<ClientList />} />
@@ -139,6 +141,7 @@ function Shell() {
             </nav>
             <div className="me"><strong>{user.name}</strong><span>{user.role_label}</span>
               <Link to="/password">Change password</Link>
+              {!user.must_change_password && <Link to="/two-factor">Two-factor sign-in: {user.two_factor ? "on" : "off"}</Link>}
               <InstallLink />
               <button className="link" type="button" onClick={signOut}>Sign out</button></div>
           </div>
@@ -151,6 +154,7 @@ function Shell() {
           </form>}<Bell /></div>}
           <InstallOffer />
           <Flash />
+          {!user.must_change_password && <UsedBefore />}
           <Outlet />
         </main>
       </div>
