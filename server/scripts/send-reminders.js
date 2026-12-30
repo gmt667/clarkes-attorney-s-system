@@ -8,12 +8,10 @@ export async function sendReminders({ transport, log = console } = {}) {
   const { fmt, localDate, addDays } = await import("../../shared/time.js");
   const { label, EVENT_KINDS } = await import("../../shared/choices.js");
   if (!transport) {
-    if (!config.EMAIL_HOST) throw new Error("No email account is set in .env, so no reminders were sent.");
-    const nodemailer = (await import("nodemailer")).default;
-    transport = nodemailer.createTransport({
-      host: config.EMAIL_HOST, port: config.EMAIL_PORT, secure: config.EMAIL_PORT === 465,
-      auth: config.EMAIL_HOST_USER ? { user: config.EMAIL_HOST_USER, pass: config.EMAIL_HOST_PASSWORD } : undefined,
-    });
+    const { mailOptions } = await import("../notify.js");
+    const options = mailOptions();
+    if (!options) throw new Error("No email account is set in .env, so no reminders were sent.");
+    transport = (await import("nodemailer")).default.createTransport(options);
   }
   const today = localDate(), now = new Date();
   const jobs = [];

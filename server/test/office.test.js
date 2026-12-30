@@ -999,3 +999,10 @@ test("large uploads can be sent in pieces", async () => {
   // Pieces are used once
   assert.equal((await s.raw("post", "/clients").set(headers)).status, 400);
 });
+
+test("system email can use the server's own mail program, only when a company sender is set", async () => {
+  const { mailOptions } = await import("../notify.js");
+  const base = { EMAIL_HOST: "", SENDMAIL: "/usr/sbin/sendmail", COMPANY_EMAIL_DOMAIN: "clarkesattorneys.mw" };
+  assert.equal(mailOptions({ ...base, DEFAULT_FROM_EMAIL: "office@localhost" }), null);
+  assert.equal(mailOptions({ ...base, DEFAULT_FROM_EMAIL: "info@clarkesattorneys.mw" }).sendmail, true);
+});

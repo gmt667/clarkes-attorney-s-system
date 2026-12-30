@@ -4,12 +4,20 @@ import { config } from "./config.js";
 
 let mailer = null, sms = null, staff = null;
 
-export const canEmail = () => Boolean(mailer || config.EMAIL_HOST);
+// The system's own emails go through an email account (EMAIL_HOST) or, on a server that hosts the firm's
+// mailboxes, through SENDMAIL from the address in DEFAULT_FROM_EMAIL, which needs no password.
+export const canEmail = () => Boolean(mailer || mailOptions());
+export function mailOptions(c = config) {
+  if (c.EMAIL_HOST) return { host: c.EMAIL_HOST, port: c.EMAIL_PORT, secure: c.EMAIL_PORT === 465,
+    auth: c.EMAIL_HOST_USER ? { user: c.EMAIL_HOST_USER, pass: c.EMAIL_HOST_PASSWORD } : undefined };
+  if (c.SENDMAIL && c.DEFAULT_FROM_EMAIL.endsWith(`@${c.COMPANY_EMAIL_DOMAIN}`)) return { sendmail: true, path: c.SENDMAIL, newline: "unix" };
+  return null;
+}
 export const canSms = () => Boolean(sms || (config.SMS_API_KEY && config.SMS_USERNAME));
 
 export function setSenders({ email, text, staffEmail } = {}) { mailer = email || null; sms = text || null; staff = staffEmail || null; }
 
-/** Email a person writes themselves (routes/email.js). Separate from the system's own emails above, which need EMAIL_HOST. */
+/** Email a person writes themselves (routes/email.js). Separate from the system's own emails above, which are set up as above. */
 export const canStaffEmail = () => Boolean(staff || config.SENDMAIL);
 export async function sendStaffEmail(message) {
   if (!staff) {
@@ -22,12 +30,10 @@ export async function sendStaffEmail(message) {
 
 export async function sendEmail(to, subject, text) {
   if (!mailer) {
-    if (!config.EMAIL_HOST) throw new Error("No email account is set in .env.");
+    const options = mailOptions();
+    if (!options) throw new Error("No email account is set in .env.");
     const nodemailer = (await import("nodemailer")).default;
-    const t = nodemailer.createTransport({
-      host: config.EMAIL_HOST, port: config.EMAIL_PORT, secure: config.EMAIL_PORT === 465,
-      auth: config.EMAIL_HOST_USER ? { user: config.EMAIL_HOST_USER, pass: config.EMAIL_HOST_PASSWORD } : undefined,
-    });
+    const t = nodemailer.createTransport(options);
     mailer = { sendMail: m => t.sendMail(m) };
   }
   await mailer.sendMail({ from: config.DEFAULT_FROM_EMAIL, to, subject, text });

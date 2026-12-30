@@ -68,7 +68,7 @@ After signing in, everyone is told when their account was last used, so they not
 
 Everyone has **Email** in the menu and at the top of each page. Each person writes from their own company address, the one on their staff account, and replies go to their own mailbox (**Open my inbox** opens webmail). They can attach files, and **Email** on a client, case, appointment, invoice or document starts one with the address, subject or attachment filled in. The system keeps what each person sent, for that person only; the activity log says who was emailed, not what was written.
 
-It needs `SENDMAIL=/usr/sbin/sendmail` in `.env`, on a server that hosts the company's mailboxes. No email passwords are stored. Limits: 25 people an email, 100 an hour for each person, 15 MB of files. The system's own emails (reminders, password links) are separate and need `EMAIL_HOST`.
+It needs `SENDMAIL=/usr/sbin/sendmail` in `.env`, on a server that hosts the company's mailboxes. No email passwords are stored. Limits: 25 people an email, 100 an hour for each person, 15 MB of files. The system's own emails (reminders, password links) are separate: set `EMAIL_HOST`, or, with `SENDMAIL`, set `DEFAULT_FROM_EMAIL` to a company address.
 
 ### My settings
 
