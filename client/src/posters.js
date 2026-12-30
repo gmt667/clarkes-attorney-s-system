@@ -311,6 +311,58 @@ function balance(g, text, width) {
   return best;
 }
 
+// ---- The finish: what makes a design look printed and not typed. "elegant" and "card" use it; "simple" leaves it off.
+export const STYLES = [["elegant", "Elegant (gold frame and shine)"], ["card", "Card (words on a panel)"], ["simple", "Simple"]];
+const OWN_EDGE = ["notice", "remember", "condolence", "justice", "malawi", "africa"]; // these designs already have an edge
+const clear = (c, a) => `${c}${Math.round(a * 255).toString(16).padStart(2, "0")}`;
+
+/** Light in the middle and soft circles of light, so the background has depth. Drawn under the art. */
+function depth(g, W, H, p) {
+  const f = g.createRadialGradient(W / 2, H * 0.44, 0, W / 2, H * 0.44, H * 0.66);
+  f.addColorStop(0, clear(p.dark ? mix(p.bg[0], "#ffffff", 0.35) : "#ffffff", p.dark ? 0.55 : 0.85));
+  f.addColorStop(0.55, clear(p.bg[0], 0)); f.addColorStop(1, clear(p.dark ? "#000000" : mix(p.bg[1], "#5a4020", 0.3), p.dark ? 0.45 : 0.3));
+  g.fillStyle = f; g.fillRect(0, 0, W, H);
+  const d = dice(41);
+  for (let i = 0; i < 16; i++) {
+    const x = i % 2 ? d(0, W * 0.3) : d(W * 0.7, W), y = d(0, H), r = d(24, 90);
+    glow(g, x, y, r, p.accent, p.dark ? 0.2 : 0.22);
+    faint(g, 0.14, () => { g.strokeStyle = p.accent; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r * 0.55, 0, TAU); g.stroke(); });
+  }
+}
+/** A fine paper grain. */
+function grain(g, W, H, p) {
+  const d = dice(77);
+  for (let i = 0; i < 2600; i++) { g.fillStyle = i % 2 ? clear("#ffffff", 0.09) : clear(p.dark ? "#000000" : "#6b5330", 0.09); g.fillRect(d(0, W), d(0, H), 2, 2); }
+}
+const gold = p => (p.dark ? "#e3b866" : "#b3843a");
+function diamond(g, x, y, r, c) { shape(g, c, [x, y - r], [x + r, y], [x, y + r], [x - r, y]); }
+/** A double gold edge with a flourish in each corner. */
+function edge(g, W, H, p) {
+  const c = gold(p), a = 26;
+  g.strokeStyle = c; g.lineWidth = 3.5; g.strokeRect(a, a, W - a * 2, H - a * 2);
+  g.lineWidth = 1.2; g.strokeRect(a + 12, a + 12, W - a * 2 - 24, H - a * 2 - 24);
+  for (const [x, y, t] of [[a, a, 0], [W - a, a, Math.PI / 2], [W - a, H - a, Math.PI], [a, H - a, -Math.PI / 2]]) at(g, x, y, t, () => {
+    g.strokeStyle = c; g.lineWidth = 3;
+    for (const r of [58, 82]) { g.beginPath(); g.arc(0, 0, r, 0, Math.PI / 2); g.stroke(); }
+    diamond(g, 30, 30, 13, c); diamond(g, 108, 12, 6, c); diamond(g, 12, 108, 6, c);
+  });
+}
+function divider(g, x, y, half, c) {
+  for (const s of [-1, 1]) {
+    const f = g.createLinearGradient(x, y, x + s * half, y); f.addColorStop(0, c); f.addColorStop(1, `${c}00`);
+    g.fillStyle = f; g.fillRect(Math.min(x + s * 26, x + s * half), y - 1.5, half - 26, 3);
+    diamond(g, x + s * 26, y, 5, c);
+  }
+  diamond(g, x, y, 11, c);
+}
+/** Gold lettering on a dark poster, deep two-tone on a light one. Both stay readable on their background. */
+function metal(g, p, from, to) {
+  const f = g.createLinearGradient(0, from, 0, to);
+  if (p.dark) { f.addColorStop(0, "#fff6dc"); f.addColorStop(0.45, "#f1cd80"); f.addColorStop(0.62, "#fbe7b4"); f.addColorStop(1, "#d9a451"); }
+  else { f.addColorStop(0, mix(p.ink, "#000000", 0.15)); f.addColorStop(1, mix(p.ink, p.accent, 0.3)); }
+  return f;
+}
+
 /** Draws one poster. v: template, size, colours, top, heading, name, message, script. photo: a picture for the circle; back: one for the background. */
 export function drawPoster(canvas, v, { firm, logo, photo, back }, scale = 1) {
   const t = TEMPLATES[v.template], [, W, H] = SIZES[v.size], p = palette(v);
@@ -323,7 +375,10 @@ export function drawPoster(canvas, v, { firm, logo, photo, back }, scale = 1) {
     g.drawImage(back, (W - w) / 2, (H - h) * 0.3, w, h);
   }
   faint(g, back ? Number(v.cover) / 100 : 1, () => { g.fillStyle = bg; g.fillRect(0, 0, W, H); });
+  const style = v.style || "elegant", rich = style !== "simple";
+  if (rich && !back) depth(g, W, H, p);
   if (v.art) { g.save(); ART[t.art](g, W, H, p); g.restore(); }
+  if (rich) { grain(g, W, H, p); if (!(v.art && OWN_EDGE.includes(t.art))) edge(g, W, H, p); }
 
   // The words, measured first and made smaller together until they fit between the art at the top and bottom.
   const art = v.art ? t.art : "";
@@ -341,15 +396,22 @@ export function drawPoster(canvas, v, { firm, logo, photo, back }, scale = 1) {
     add(String(v.top || "").toUpperCase(), s => `700 ${s}px ${SANS}`, 27, p.top, 0, 1.35, 4);
     add(v.heading, v.script ? s => `400 ${s}px ${SCRIPT}` : s => `600 ${s}px ${SERIF}`, v.script ? 148 : 92, p.ink, 26, v.script ? 0.98 : 1.12);
     add(v.name, s => `600 ${s}px ${SERIF}`, 74, p.name, v.script ? 34 : 22, 1.15);
-    add(v.message, s => `500 ${s}px ${SANS}`, 34, p.soft, v.script && !v.name ? 46 : 32, 1.5);
+    add(v.message, s => `500 ${s}px ${SANS}`, 34, p.soft, rich ? 84 : v.script && !v.name ? 46 : 32, 1.5);
+    const message = String(v.message || "").trim() ? rows.at(-1) : null, head = rows.find(r => r.colour === p.ink && r !== message);
     const pic = photo ? 330 * k : 0, lh = 128 * k, contact = hasContact ? 116 * k : 0;
     const total = lh + 24 * k + (pic ? pic + 34 * k : 0) + rows.reduce((n, r) => n + r.gap + r.parts.length * r.size * r.lead, 0) + contact;
-    plan = { rows, pic, lh, total, contact, k };
+    plan = { rows, pic, lh, total, contact, k, head, message };
     if (total <= room && !rows.some(r => r.over)) break;
   }
-  const { rows, pic, lh, total, k } = plan, x = W / 2;
+  const { rows, pic, lh, total, k, head, message } = plan, x = W / 2;
   let y = top + Math.max(0, (room - total) / 2);
   g.textAlign = "center"; g.textBaseline = "alphabetic";
+  if (style === "card") {
+    const left = (W - width) / 2 - 34, up = Math.max(48, y - 36), down = Math.min(H - 48, y + total + 40);
+    g.save(); g.shadowColor = clear("#000000", 0.35); g.shadowBlur = 44 * scale; g.shadowOffsetY = 14 * scale;
+    g.fillStyle = clear(p.bg[0], 0.9); g.beginPath(); g.roundRect(left, up, W - left * 2, down - up, 30); g.fill(); g.restore();
+    g.strokeStyle = gold(p); g.lineWidth = 2.5; g.beginPath(); g.roundRect(left + 14, up + 14, W - left * 2 - 28, down - up - 28, 20); g.stroke();
+  }
   const mark = p.dark ? logo.dark : logo.light, lw = (lh * mark.width) / mark.height;
   g.drawImage(mark, x - lw / 2 + lw * 0.03, y, lw, lh); y += lh + 24 * k;
   if (pic) {
@@ -359,9 +421,18 @@ export function drawPoster(canvas, v, { firm, logo, photo, back }, scale = 1) {
   }
   if (back) { g.shadowColor = p.bg[1]; g.shadowBlur = 16 * scale; } // lifts the words off a busy picture
   for (const r of rows) {
+    if (rich && r === message) divider(g, x, y + r.gap / 2 + 4 * k, width * 0.34, gold(p));
     y += r.gap; g.font = r.font; g.fillStyle = r.colour; spaced(g, r.letters);
-    for (const part of r.parts) { for (let n = back ? 3 : 1; n; n--) g.fillText(part, x + r.letters / 2, y + r.size * (r.lead * 0.5 + 0.34)); // more times, a stronger edge
-      y += r.size * r.lead; }
+    for (const part of r.parts) {
+      const base = y + r.size * (r.lead * 0.5 + 0.34);
+      g.save();
+      // The heading shines, unless the person chose their own colour for the words
+      if (rich && r === head && !v.ink) { g.fillStyle = metal(g, p, base - r.size * 0.8, base + r.size * 0.25); if (!back) { g.shadowColor = clear(p.dark ? "#000000" : "#ffffff", 0.7); g.shadowBlur = 12 * scale; g.shadowOffsetY = 4 * scale; } }
+      for (let n = back ? 3 : 1; n; n--) g.fillText(part, x + r.letters / 2, base); // more times, a stronger edge
+      if (rich && r === rows[0] && String(v.top || "").trim() && rows.length > 1) { const half = g.measureText(part).width / 2; for (const s of [-1, 1]) line(g, gold(p), 2.5, [x + s * (half + 18), base - r.size * 0.34], [x + s * (half + 62), base - r.size * 0.34]); }
+      g.restore();
+      y += r.size * r.lead;
+    }
   }
   spaced(g, 0);
   if (hasContact) {

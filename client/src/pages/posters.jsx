@@ -3,11 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { api } from "../api.js";
 import { Fields, Head, useFirm, useForm } from "../ui.jsx";
-import { COLOURS, GROUPS, SIZES, TEMPLATES, contrast, drawPoster, palette, fontsReady, loadLogos } from "../posters.js";
+import { COLOURS, GROUPS, SIZES, STYLES, TEMPLATES, contrast, drawPoster, palette, fontsReady, loadLogos } from "../posters.js";
 
 /** How strongly the colour covers a background image, until the person moves the slider. */
 const coverFor = v => (v.cover === "" ? (palette(v).dark ? 60 : 72) : v.cover);
-const start = template => ({ template, size: "post", colours: "own", contact: true, art: true, cover: "", bg: "", ink: "", accent: "", ...TEMPLATES[template].words() });
+const start = template => ({ template, size: "post", style: "elegant", colours: "own", contact: true, art: true, cover: "", bg: "", ink: "", accent: "", ...TEMPLATES[template].words() });
 const inPhoneApp = () => Boolean(window.OfficeApp); // the Android app shares files, but cannot download one made in the page
 
 function Thumb({ id, logo, chosen, onPick }) {
@@ -54,7 +54,7 @@ export default function Posters() {
   const unfinished = /(name|title) here|write the (dates|requirements)/i.test(`${v.name} ${v.message}`);
 
   function pick(id) {
-    form.setValues(s => ({ ...start(id), size: s.size, contact: s.contact, cover: s.cover }));
+    form.setValues(s => ({ ...start(id), size: s.size, style: s.style, contact: s.contact, cover: s.cover }));
     form.setErrors(null);
   }
   async function choose(e, set, field) {
@@ -101,6 +101,7 @@ export default function Posters() {
             { name: "name", label: "Name or year", wide: true },
             { name: "message", label: "Message", type: "textarea" },
             { name: "size", label: "Shape", type: "select", options: Object.entries(SIZES).map(([k, [l]]) => [k, l]), required: true, noBlank: true },
+            { name: "style", label: "Finish", type: "select", options: STYLES, required: true, noBlank: true },
             { name: "contact", label: "Show the firm's phone and website", type: "checkbox" },
           ]} />
           <h3>Colours</h3>
