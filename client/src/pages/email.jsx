@@ -54,7 +54,7 @@ function Compose({ d, start, about, id, reload }) {
             { name: "subject", label: "Subject", required: true, wide: true },
             { name: "body", label: "Message", type: "textarea", required: true },
           ]} />
-          <details className="signature"><summary>The firm's logo and signature are added under your message</summary>
+          <details className="signature" open><summary>The firm's logo and signature are added under your message</summary>
             <div><img src="/signature-logo.png" width="180" alt="Clarkes Attorneys" /><p>{SIGNATURE}</p></div></details>
           {attached && <p className="attached">Attached: <b>{attached}</b> <button className="link" type="button" onClick={() => setAttached(null)}>Remove</button></p>}
           <div className={`field${form.errors?.files ? " bad" : ""}`}><label htmlFor="e-files">Attach files <span className="opt">optional</span></label>
@@ -74,13 +74,15 @@ function Compose({ d, start, about, id, reload }) {
   );
 }
 
+const Logo = () => <img className="firm-logo" src="/signature-logo.png" width="180" alt="Clarkes Attorneys" />;
+
 export function SentEmail() {
   const { id } = useParams();
   const state = useLoad(`/email/sent/${id}`);
   return <Loaded state={state}>{e => (
     <><Head title={e.subject} sub={`Sent ${fmt(e.at, "j F Y, H:i")}`}><Link className="btn quiet" to="/email">Back to email</Link></Head>
       <section className="card"><dl className="long"><div><dt>To</dt><dd>{e.recipients}</dd></div>{e.attachments && <div><dt>Attached</dt><dd>{lines(e.attachments)}</dd></div>}</dl>
-        <p className="email-text">{e.body}</p></section></>
+        <p className="email-text">{e.body}</p><Logo /><p className="email-text dim">{SIGNATURE}</p></section></>
   )}</Loaded>;
 }
 
@@ -128,6 +130,6 @@ export function InboxMessage() {
       <section className="card"><dl className="long"><div><dt>From</dt><dd>{m.from}</dd></div><div><dt>To</dt><dd>{m.to}</dd></div>{m.cc && <div><dt>Cc</dt><dd>{m.cc}</dd></div>}
         {m.files.length > 0 && <div><dt>Attached</dt><dd>{m.files.map((f, i) => <div key={i}><a href={`/api/inbox/${uid}/files/${i}`} download>{f.name}</a> <span className="dim">{Math.max(1, Math.round(f.size / 1024))} KB</span></div>)}</dd></div>}</dl>
         {m.files.length > 0 && <p className="dim">Open an attachment only if you expected it.</p>}
-        <p className="email-text">{m.text || "This message has no words in it."}</p></section></>
+        <p className="email-text">{m.text || "This message has no words in it."}</p>{m.logo && <Logo />}</section></>
   )}</Loaded>;
 }

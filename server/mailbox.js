@@ -62,6 +62,8 @@ const real = (address, password) => ({
     return {
       from: list(p.from), replyTo: (p.replyTo || p.from)?.value?.[0]?.address || "", to: list(p.to), cc: list(p.cc),
       subject: p.subject || "(no subject)", at: p.date, text: p.text?.trim() ? p.text : plain(p.html),
+      // Sent from this system, so the screen can show the firm's own logo under it (its own copy, never one from the message)
+      logo: p.attachments.some(a => a.cid === "firm-logo") && String(p.from?.value?.[0]?.address || "").toLowerCase().endsWith(`@${config.COMPANY_EMAIL_DOMAIN}`),
       files: p.attachments.filter(a => !a.related).map((a, i) => ({ name: a.filename || `attachment-${i + 1}`, content: a.content })),
     };
   }),
