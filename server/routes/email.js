@@ -11,6 +11,7 @@ import { apptVis, clientVis, matterVis } from "../access.js";
 import { canStaffEmail, sendStaffEmail } from "../notify.js";
 import { invoiceFile } from "./invoices.js";
 import { documentFile } from "./docs.js";
+import { ownAddress, ownMessage } from "./inbox.js";
 import { ALLOWED_FILES } from "../../shared/choices.js";
 import { SIGNATURE } from "../../shared/signature.js";
 import { fmt, mwk } from "../../shared/time.js";
@@ -32,9 +33,6 @@ const signed = body => ({
 const r = express.Router();
 export default r;
 
-/** Their own address, only if it is a company one: the server may not send for any other. */
-const ownAddress = u => (String(u.email || "").toLowerCase().endsWith(`@${config.COMPANY_EMAIL_DOMAIN}`) ? u.email.toLowerCase() : null);
-
 r.get("/email", async (req, res) => {
   const u = req.user, P = params();
   const contacts = await all(`SELECT c.name, c.email FROM clients c WHERE c.email <> '' AND ${clientVis(u, "c", P)} ORDER BY c.name LIMIT 500`, P.values);
@@ -46,7 +44,12 @@ r.get("/email", async (req, res) => {
 r.get("/email/draft", async (req, res) => {
   const u = req.user, P = params(), draft = { to: "", subject: "", dear: "" };
   const id = k => toId(req.query[k]);
-  if (req.query.client) {
+  if (req.query.reply) {
+    const m = await ownMessage(req, req.query.reply);
+    const quoted = m.text.slice(0, 8000).trimEnd().split("\n").map(l => `> ${l}`).join("\n");
+    Object.assign(draft, { to: m.replyTo, subject: /^re:/i.test(m.subject) ? m.subject : `Re: ${m.subject}`,
+      quoted: `On ${fmt(m.at || new Date(), "j F Y, H:i")}, ${m.from} wrote:\n${quoted}` });
+  } else if (req.query.client) {
     const c = id("client") && await one(`SELECT name, email FROM clients c WHERE c.id = ${P(id("client"))} AND ${clientVis(u, "c", P)}`, P.values);
     if (!c) throw notFound();
     Object.assign(draft, { to: c.email, dear: c.name });

@@ -15,7 +15,7 @@ import { InvoiceList, InvoiceDetail, InvoiceForm } from "./pages/invoices.jsx";
 import { DocList, DocNew, DocUpload, DocView } from "./pages/documents.jsx";
 import { WebsitePictures } from "./pages/website.jsx";
 import { MySettings } from "./pages/settings.jsx";
-import { Email, SentEmail } from "./pages/email.jsx";
+import { Email, Inbox, InboxMessage, SentEmail } from "./pages/email.jsx";
 import { StaffList, StaffForm, FirmForm, Activity } from "./pages/admin.jsx";
 
 const Posters = lazy(() => import("./pages/posters.jsx")); // its fonts load only when it is opened
@@ -39,6 +39,8 @@ export default function App() {
           <Route index element={<Dashboard />} />
           <Route path="password" element={<Password />} />
           <Route path="email" element={<Email />} />
+          <Route path="email/inbox" element={<Inbox />} />
+          <Route path="email/inbox/:uid" element={<InboxMessage />} />
           <Route path="email/sent/:id" element={<SentEmail />} />
           <Route path="my-settings" element={<MySettingsPage />} />
           <Route path="two-factor" element={<TwoFactor />} />

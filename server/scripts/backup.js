@@ -23,7 +23,7 @@ const base = config.BACKUP_DIR || path.join(os.homedir(), "backups", "system");
 const out = path.join(base, `backup-${stamp}`);
 fs.mkdirSync(out, { recursive: true });
 try {
-  execFileSync(findPgDump(), ["--dbname", config.DATABASE_URL, "--format", "custom", "--file", path.join(out, "office.dump")], { stdio: "inherit" });
+  execFileSync(findPgDump(), ["--dbname", config.DATABASE_URL, "--format", "custom", "--exclude-table-data", "session", "--file", path.join(out, "office.dump")], { stdio: "inherit" });
 } catch {
   console.error("pg_dump failed. Check that PostgreSQL's bin folder is installed and DATABASE_URL is right.");
   process.exit(1);

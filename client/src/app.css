@@ -191,3 +191,4 @@ main .link{color:var(--brand)}
 @media screen and (min-width:861px){.side{position:sticky;top:0;align-self:start;height:100vh;height:100dvh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}}
 @media screen and (max-width:860px){.side{position:sticky;top:0;z-index:30;max-height:100vh;max-height:100dvh;overflow-y:auto;overflow-x:hidden}}
 .signature{margin:-6px 0 16px}.signature summary{cursor:pointer;color:var(--dim);font-size:.9rem}.signature div{margin-top:8px;padding:14px;background:#fff;color:#5b6675;border:1px solid var(--line);border-radius:6px;font-size:.82rem}.signature p{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0}
+.inbox li{display:grid;gap:2px;overflow-wrap:anywhere}.inbox li.unread>a{font-weight:700}

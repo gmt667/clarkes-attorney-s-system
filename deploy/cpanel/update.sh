@@ -25,7 +25,7 @@ counts() { psql "$URL" -v ON_ERROR_STOP=1 -Atc "SELECT (SELECT COUNT(*) FROM use
 
 say "Backup"
 B="$HOME/backups/before-update-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$B"
-pg_dump --format custom --no-owner --file "$B/office.dump" "$URL" || stop "the database could not be saved."
+pg_dump --format custom --no-owner --exclude-table-data=session --file "$B/office.dump" "$URL" || stop "the database could not be saved."
 LIST=$(pg_restore --list "$B/office.dump")
 grep -q "TABLE DATA .* users" <<<"$LIST" || stop "the database copy is not complete."
 if [ -d "$DOCS" ]; then tar -czf "$B/documents.tar.gz" -C "$DOCS" .; fi

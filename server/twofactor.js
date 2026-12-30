@@ -42,7 +42,7 @@ export function seal(text) {
   const body = Buffer.concat([c.update(text, "utf8"), c.final()]);
   return Buffer.concat([iv, c.getAuthTag(), body]).toString("base64");
 }
-function open(sealed) {
+export function open(sealed) {
   try {
     const b = Buffer.from(sealed, "base64"), d = crypto.createDecipheriv("aes-256-gcm", key(), b.subarray(0, 12));
     d.setAuthTag(b.subarray(12, 28));

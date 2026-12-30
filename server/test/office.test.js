@@ -1006,3 +1006,40 @@ test("system email can use the server's own mail program, only when a company se
   assert.equal(mailOptions({ ...base, DEFAULT_FROM_EMAIL: "office@localhost" }), null);
   assert.equal(mailOptions({ ...base, DEFAULT_FROM_EMAIL: "info@clarkesattorneys.mw" }).sendmail, true);
 });
+
+test("each person reads only their own inbox, with a password they type", async () => {
+  const { setMailbox, WrongPassword } = await import("../mailbox.js");
+  const asked = [];
+  setMailbox((address, password) => {
+    const check = async () => { asked.push(address); if (password !== `mail-${address}`) throw new WrongPassword(); };
+    return {
+      check,
+      list: async () => { await check(); return { total: 1, rows: [{ uid: 7, from: "a@b.mw", subject: "For " + address, read: false }] }; },
+      read: async uid => { await check(); return uid === 7 ? { from: "A <a@b.mw>", replyTo: "a@b.mw", to: address, cc: "", subject: "Lease", text: "Hello\nthere", files: [{ name: "x.html", content: Buffer.from("<b>x</b>") }] } : null; },
+    };
+  });
+  try {
+    const law = await as("lawyer"), boss = await as("partner");
+    assert.equal((await law.get("/inbox")).body.connected, false);
+    assert.equal((await law.get("/inbox/7")).status, 409);
+    assert.ok((await law.post("/inbox/connect", { password: "guess" })).body.errors.password);
+    assert.equal((await law.post("/inbox/connect", { password: `mail-${U.lawyer.email}` })).status, 200);
+    assert.equal((await law.get("/inbox")).body.rows[0].subject, "For " + U.lawyer.email);
+    // Nobody else gets it from that sign-in, and it is stored encrypted
+    assert.equal((await boss.get("/inbox")).body.connected, false);
+    assert.ok(!JSON.stringify((await q("SELECT sess FROM session")).rows).includes(`mail-${U.lawyer.email}`));
+    const file = await law.get("/inbox/7/files/0");
+    assert.match(file.headers["content-disposition"], /^attachment/);
+    assert.equal(file.headers["content-type"], "application/octet-stream");
+    const draft = (await law.get("/email/draft?reply=7")).body;
+    assert.deepEqual([draft.to, draft.subject], ["a@b.mw", "Re: Lease"]);
+    assert.ok(draft.quoted.includes("> Hello\n> there"));
+    // Changing the address on the account does not open another mailbox
+    await q("UPDATE users SET email = 'boss@example.com' WHERE id = $1", [U.lawyer.id]);
+    assert.equal((await law.get("/inbox")).body.connected, false);
+    for (let i = 0; i < 5; i++) await law.post("/inbox/connect", { password: "guess" });
+    const before = asked.length;
+    assert.match((await law.post("/inbox/connect", { password: "mail-boss@example.com" })).body.errors.password, /Too many/);
+    assert.equal(asked.length, before);
+  } finally { setMailbox(null); }
+});
