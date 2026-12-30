@@ -1,4 +1,4 @@
-// Creates the first account (the Managing Partner, who can also administer) if there is no active partner yet.
+// Creates the administrator (the Managing Partner) if there is no active partner or administrator yet.
 // Everyone else is added by the administrator on the Staff page.
 // The starting password is made at random and shown once, here; the administrator must choose their own
 // at first sign-in. Usage: npm run create-admin
@@ -15,7 +15,7 @@ export const ADMIN = {
 export async function createAdmin({ quiet = false } = {}) {
   const { one, q, log } = await import("../db.js");
   const { hashPassword, tempPassword } = await import("../auth.js");
-  if (await one("SELECT 1 FROM users WHERE role = 'partner' AND is_active")) {
+  if (await one("SELECT 1 FROM users WHERE role IN ('partner', 'admin') AND is_active")) {
     if (!quiet) console.log("An administrator already exists. Nothing changed.");
     return null;
   }

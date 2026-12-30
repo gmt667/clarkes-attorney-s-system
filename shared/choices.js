@@ -31,22 +31,21 @@ export const values = choices => choices.map(c => c[0]);
 
 // What each role may do. Routes and pages ask these, never the role itself.
 export function abilities(role) {
-  const legal = ["partner", "lawyer", "secretary"].includes(role);
+  // The administrator does everything a partner does, but is not a lawyer: see lawyerOptions in server/access.js.
+  const legal = ["partner", "admin", "lawyer", "secretary"].includes(role);
   return {
-    isPartner: role === "partner",
-    administers: ["partner", "admin"].includes(role), // staff accounts, settings and the activity log
-    seesAllMatters: ["partner", "secretary", "accounts"].includes(role),
-    noCases: ["admin", "process", "logistics"].includes(role), // never opens a case or a client's record
+    administers: ["partner", "admin"].includes(role),
+    seesAllMatters: ["partner", "admin", "secretary", "accounts"].includes(role),
     tasksOnly: ["process", "logistics"].includes(role), // sees only the tasks given to them: no cases, clients or documents
     seesCaseWork: legal || role === "intern", // notes, documents, dates; an intern only on cases they are added to
     editsCases: legal,
     managesClients: legal || role === "accounts",
-    seesDates: !["accounts", "admin"].includes(role),
+    seesDates: role !== "accounts",
     managesDates: legal, // others can only record the outcome of what is assigned to them
     usesDocuments: !["process", "logistics"].includes(role),
-    seesInvoices: ["partner", "lawyer", "accounts"].includes(role),
-    managesInvoices: ["partner", "accounts"].includes(role),
-    seesAppointments: legal || role === "admin",
+    seesInvoices: ["partner", "admin", "lawyer", "accounts"].includes(role),
+    managesInvoices: ["partner", "admin", "accounts"].includes(role),
+    seesAppointments: legal,
     postsToWebsite: ["partner", "admin", "secretary"].includes(role),
   };
 }

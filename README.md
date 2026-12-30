@@ -34,13 +34,13 @@ Stop with `docker compose down` (add `-v` only if you mean to delete all data). 
 
 ## Staff accounts
 
-`start.bat` (or `npm run create-admin`) creates only the first account:
+`start.bat` (or `npm run create-admin`) creates only the administrator:
 
 | Username | Name | Role |
 |---|---|---|
 | geoffrey | Geoffrey Mustafa Taumbe (Managing Partner) | Partner |
 
-It prints a random starting password once: write it down. They must choose their own password at first sign-in.
+It prints a random starting password once: write it down. The administrator must choose their own password at first sign-in.
 If it is lost before then, another partner can use **Reset password** on the Staff page; with no other partner, delete the account in the database and run `npm run create-admin` again. Then they add everyone else:
 
 1. **Staff > New staff account.** Enter the name, role, company email (must end in `@clarkesattorneys.mw`) and mobile phone.
@@ -49,12 +49,9 @@ If it is lost before then, another partner can use **Reset password** on the Sta
    and give it to the person. The temporary password is not shown again.
 3. The person signs in, keeps the username or chooses their own, chooses their own password, and their Dashboard opens.
 
-### Administrator and partner
+### Partner and administrator
 
-- **Partner**: a lawyer who sees everything and can also do all the administration.
-- **Administrator**: runs the office and is not a lawyer. Staff accounts, settings, activity log, enquiries and appointments, firm documents, website pictures and posters. Never listed as a lawyer, and opens no cases, clients, court dates or invoices. Only a partner can change a partner's account or make someone a partner.
-
-The administrator can create accounts and reset the passwords of staff who are not partners, so choose someone the firm trusts. Both are written in the activity log.
+Both see and do everything, including staff accounts, settings and the activity log. A **Partner** is a lawyer. An **Administrator** is not: they are left out of the lawyers' list, case teams and lawyers' workload, and cannot be chosen to lead a case or take an appointment.
 
 ### Interns, process servers and logistics
 
@@ -67,7 +64,7 @@ The sign-in page has **Forgot your password?** The person types their username, 
 
 - With an email account set in `.env` (`EMAIL_HOST` and the rest), they get a reset link at their company email. It works once, for 30 minutes.
 - With an SMS account set in `.env` (`SMS_USERNAME`, `SMS_API_KEY`, `SMS_SENDER` from africastalking.com), they also get a 6-digit code by text message.
-- With neither, the request shows on the administrator's and the partners' Dashboards under **Forgotten passwords to sort out**. One of them phones the person,
+- With neither, the request shows on the administrator's and partners' Dashboards under **Forgotten passwords to sort out**. One of them phones the person,
   then opens their name on the Staff page and sets a temporary password.
 
 The page gives the same answer whether or not the account exists. Three requests an hour per name, five tries per code.
@@ -167,10 +164,10 @@ The bell at the top of every page shows new work and reminders, with a tone. It 
 
 | Who | Told about |
 |---|---|
-| Reception, the administrator and partners | New website enquiries and appointment requests, and any left more than a day |
+| Reception, administrator and partners | New website enquiries and appointment requests, and any left more than a day |
 | The person a date is assigned to | Court dates, deadlines, meetings and tasks: when given one, from its reminder day, an hour before, and past dates with no outcome |
 | Lawyers | Appointments booked for them, the day before and half an hour before. Reception is told half an hour before |
-| Accounts and partners | Each day, invoices overdue or due within 3 days |
+| Accounts, administrator and partners | Each day, invoices overdue or due within 3 days |
 
 Each person picks the tone on their own device, or no sound, and can turn on pop-ups for when they are in another window. Pop-ups never show a client's name. Checking for notifications does not count as activity, so people are still signed out after 4 idle hours.
 

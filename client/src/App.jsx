@@ -76,17 +76,14 @@ export default function App() {
 const MayPost = ({ children }) => (useSession().user.can.postsToWebsite ? children : <Denied />);
 
 // Each role has its own menu, grouped by the work that role does.
+const OFFICE_MENU = [
+  [null, [["/", "Dashboard"]]],
+  ["Firm", [["/cases", "Cases"], ["/clients", "Clients"], ["/calendar", "Calendar"], ["/appointments", "Appointments"], ["/invoices", "Invoices"], ["/documents", "Documents"], ["/conflict-check", "Conflict check"]]],
+  ["Administration", [["/staff", "Staff"], ["/website-pictures", "Website pictures"], ["/posters", "Posters"], ["/activity", "Activity log"], ["/settings", "Settings"]]],
+];
 const MENUS = {
-  partner: [
-    [null, [["/", "Dashboard"]]],
-    ["Firm", [["/cases", "Cases"], ["/clients", "Clients"], ["/calendar", "Calendar"], ["/appointments", "Appointments"], ["/invoices", "Invoices"], ["/documents", "Documents"], ["/conflict-check", "Conflict check"]]],
-    ["Administration", [["/staff", "Staff"], ["/website-pictures", "Website pictures"], ["/posters", "Posters"], ["/activity", "Activity log"], ["/settings", "Settings"]]],
-  ],
-  admin: [
-    [null, [["/", "Dashboard"]]],
-    ["Administration", [["/staff", "Staff"], ["/activity", "Activity log"], ["/settings", "Settings"]]],
-    ["Office", [["/appointments", "Enquiries and appointments"], ["/documents", "Firm documents"], ["/website-pictures", "Website pictures"], ["/posters", "Posters"]]],
-  ],
+  partner: OFFICE_MENU,
+  admin: OFFICE_MENU,
   lawyer: [
     [null, [["/", "Dashboard"]]],
     ["My work", [["/cases", "My cases"], ["/calendar", "My calendar"], ["/appointments", "My appointments"], ["/documents", "Documents"]]],

@@ -22,6 +22,7 @@ config.ALLOWED_HOSTS = ["127.0.0.1"];
 const { migrate } = await import("../scripts/migrate.js");
 const { default: request } = await import("supertest");
 const { createApp } = await import("../app.js");
+const { abilities } = await import("../../shared/choices.js");
 const { pool, one, q, nextNumber } = await import("../db.js");
 const { hashPassword } = await import("../auth.js");
 const { sendReminders } = await import("../scripts/send-reminders.js");
@@ -124,43 +125,26 @@ test("each role gets its own Today page", async () => {
   assert.equal(acc.requests, undefined);
 });
 
-test("the administrator runs the office and is not a lawyer", async () => {
+test("the administrator does all a partner does, but is not a lawyer", async () => {
   U.admin = await one("INSERT INTO users (username, first_name, role, email, password) SELECT 'adm', 'adm', 'admin', 'adm@example.com', password FROM users WHERE username = 'pat' RETURNING *");
-  const e = await event(), inv = await invoice("issued"), s = await as("admin"), p = await as("partner"), sec = await as("secretary");
-  for (const url of ["/staff", "/firm", "/activity", "/website", "/appointments", "/documents", "/dashboard"]) assert.equal((await s.get(url)).status, 200, url);
-  for (const url of [`/matters/${m.id}`, `/clients/${c.id}`]) assert.equal((await s.get(url)).status, 404, url);
-  for (const url of ["/calendar", `/dates/${e.id}`, "/invoices", `/invoices/${inv.id}`, "/matters/options", "/conflicts?q=zebra"]) assert.ok([403, 404].includes((await s.get(url)).status), url);
-  // Even one who used to be a lawyer: leading a case no longer opens it.
-  await q("UPDATE matters SET lead_id = $1 WHERE id = $2", [U.admin.id, m2.id]);
-  assert.equal((await s.get(`/matters/${m2.id}`)).status, 404);
-  await q("UPDATE matters SET lead_id = $1 WHERE id = $2", [U.other.id, m2.id]);
-  // Not offered as a lawyer, on a team, for a date or for an appointment, and not in the workload.
-  for (const url of ["/matters/options", "/dates/options", "/appointments/options"]) {
-    const body = JSON.stringify((await sec.get(url)).body);
-    assert.ok(!body.includes('"adm"') && body.includes('"law"'), url);
-  }
-  assert.ok(!(await p.get("/dashboard")).body.workload.some(w => w.id === U.admin.id));
-  // Told about enquiries.
+  const e = await event(), inv = await invoice("issued"), s = await as("admin");
+  assert.deepEqual(abilities("admin"), abilities("partner"));
+  for (const url of ["/staff", "/firm", "/activity", "/website", "/appointments", "/documents", "/calendar", "/invoices", "/invoices/options", "/conflicts?q=zebra",
+    `/matters/${m2.id}`, `/clients/${c2.id}`, `/dates/${e.id}`, `/invoices/${inv.id}`]) assert.equal((await s.get(url)).status, 200, url);
+  // Not offered as a lawyer or on a team, refused if sent anyway, and not in the lawyers' workload.
+  const opt = (await s.get("/matters/options")).body.options || (await s.get("/matters/options")).body;
+  assert.ok(!JSON.stringify([opt.leads, opt.lead, opt.lawyers, opt.team]).includes('"adm"') && JSON.stringify(opt).includes('"law"'));
+  assert.ok(!JSON.stringify((await s.get("/appointments/options")).body.options?.lawyers ?? (await s.get("/appointments/options")).body).includes('"adm"'));
+  const form = (await s.get(`/matters/${m.id}?form=1`)).body.matter;
+  assert.equal((await s.put(`/matters/${m.id}`, { ...form, lead_id: U.admin.id })).status, 400);
+  assert.equal((await s.put(`/matters/${m.id}`, form)).status, 200);
+  const names = (await s.get("/dashboard")).body.workload.map(w => w.name);
+  assert.ok(names.includes("law") && !names.includes("adm"));
   await anon().post("/public/enquiry", { name: "Visitor", phone: "0991234567", subject: "Lease", message: "Help", area: "property" });
-  assert.deepEqual((await s.get("/notifications")).body.rows.map(n => n.title), ["New website enquiry"]);
-  // Manages staff, but not the partners, and cannot make a partner.
-  const person = { first_name: "New", username: "new", email: "new@example.com", role: "lawyer", is_active: true, new_password: "another-phrase-77" };
-  assert.equal((await s.post("/staff", person)).status, 201);
-  assert.equal((await s.post("/staff", { ...person, username: "new2", email: "new2@example.com", role: "partner" })).status, 400);
-  assert.equal((await s.put(`/staff/${U.lawyer.id}`, { ...person, username: "law", email: "law@example.com", role: "partner", new_password: "" })).status, 400);
-  assert.equal((await s.put(`/staff/${U.admin.id}`, { ...person, username: "adm", email: "adm@example.com", role: "partner", new_password: "" })).status, 400);
-  assert.equal((await s.put(`/staff/${U.partner.id}`, { ...person, username: "pat", email: "pat@example.com" })).status, 403);
-  for (const act of ["password", "suspend"]) assert.equal((await s.post(`/staff/${U.partner.id}/${act}`)).status, 403, act);
-  assert.equal((await s.raw("delete", `/staff/${U.partner.id}`)).status, 403);
-  assert.equal((await s.post(`/staff/${U.lawyer.id}/password`)).status, 200);
-  // The log names clients and cases: the administrator reads only the office lines.
-  await sec.get("/conflicts?q=zebra");
-  await sec.post(`/matters/${m.id}/notes`, { text: "x" });
-  const lines = async x => (await x.get("/activity")).body.rows.map(l => l.action).join("|") + JSON.stringify((await x.get("/dashboard")).body.activity);
-  assert.match(await lines(p), /Conflict check: zebra/);
-  const seen = await lines(s);
-  assert.match(seen, /Reset the password of staff account law/);
-  assert.ok(!/zebra|CA\/T\//.test(seen));
+  assert.ok((await s.get("/notifications")).body.rows.some(n => n.title === "New website enquiry"));
+  assert.equal((await s.post(`/staff/${U.partner.id}/password`)).status, 200);
+  const me = { first_name: "adm", username: "adm", email: "adm@example.com", is_active: true };
+  assert.equal((await s.put(`/staff/${U.admin.id}`, { ...me, role: "secretary" })).status, 400);
 });
 
 test("a lawyer cannot reach other lawyers' cases", async () => {

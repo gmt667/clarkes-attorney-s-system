@@ -1,7 +1,7 @@
 // Today page, search and conflict check.
 import express from "express";
 import { all, one, params, like, log } from "../db.js";
-import { allow, matterVis, clientVis, eventVis, invoiceVis, apptVis, activityVis, MATTER_ROW, INVOICE_ROW, EVENT_ROW,
+import { allow, matterVis, clientVis, eventVis, invoiceVis, apptVis, MATTER_ROW, INVOICE_ROW, EVENT_ROW,
   matterOut, eventFor, invoiceOut, apptOut } from "../access.js";
 import { localDate } from "../../shared/time.js";
 
@@ -36,7 +36,7 @@ r.get("/dashboard", async (req, res) => {
   }
   // Each role has its own Today page; these are the parts only one role sees.
   const month = today.slice(0, 7) + "-01";
-  if (u.role === "partner") {
+  if (u.can.administers) {
     out.workload = await all(`SELECT u.id, uname(u) AS name, u.role,
         (SELECT COUNT(*) FROM matters m WHERE m.lead_id = u.id AND m.status = 'open') AS open_cases,
         (SELECT COUNT(*) FROM events e WHERE e.assigned_to = u.id AND NOT e.done AND e.start >= now() AND e.start < now() + interval '14 days') AS coming,
@@ -48,16 +48,12 @@ r.get("/dashboard", async (req, res) => {
         (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE date >= $1::date) AS paid_month,
         (SELECT COUNT(*) FROM invoices WHERE status = 'draft') AS drafts,
         (SELECT COUNT(*) FROM users WHERE is_active) AS staff`, [month]);
-  }
-  if (u.can.administers) {
-    // Forgotten passwords that could not be emailed or texted: someone calls the person and sets a temporary one.
+    // Forgotten passwords that could not be emailed or texted: a partner calls the person and sets a temporary one.
     out.reset_requests = await all(`SELECT DISTINCT ON (u.id) u.id, uname(u) AS name, u.phone, u.email, p.created_at
       FROM password_resets p JOIN users u ON u.id = p.user_id
       WHERE p.sent_by = '' AND p.used_at IS NULL AND p.created_at > now() - interval '3 days' AND u.is_active
       ORDER BY u.id, p.created_at DESC`);
-    P = params();
-    out.activity = await all(`SELECT a.at, a.action, uname(u) AS who FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
-      WHERE ${activityVis(u, P)} ORDER BY a.id DESC LIMIT 8`, P.values);
+    out.activity = await all("SELECT a.at, a.action, uname(u) AS who FROM audit_log a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.id DESC LIMIT 8");
   }
   if (["lawyer", "intern"].includes(u.role)) {
     P = params();
@@ -67,11 +63,7 @@ r.get("/dashboard", async (req, res) => {
     P = params();
     out.done = (await all(`${EVENT_ROW} WHERE e.done AND e.start > now() - interval '30 days' AND ${eventVis(u, P)} ORDER BY e.start DESC LIMIT 15`, P.values)).map(e => eventFor(u, e));
   }
-  if (u.role === "admin") {
-    out.staff = await all("SELECT role, COUNT(*) AS n FROM users WHERE is_active GROUP BY role");
-    out.never = await all("SELECT id, uname(u) AS name FROM users u WHERE is_active AND last_login IS NULL ORDER BY first_name, last_name");
-  }
-  if (["secretary", "admin"].includes(u.role)) {
+  if (u.role === "secretary") {
     out.week = (await all(`SELECT a.*, uname(l) AS lawyer_name FROM appointments a LEFT JOIN users l ON l.id = a.lawyer_id
       WHERE a.status = 'confirmed' AND a.start::date > $1::date AND a.start::date <= $1::date + 7 ORDER BY a.start`, [today])).map(apptOut);
   }

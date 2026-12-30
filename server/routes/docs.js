@@ -43,7 +43,7 @@ async function getDoc(u, rawId) {
   if (!d) throw notFound();
   return docOut(d);
 }
-const canDelete = (u, d) => u.can.isPartner || d.uploaded_by === u.id;
+const canDelete = (u, d) => u.can.administers || d.uploaded_by === u.id;
 
 /** The case a document goes on: none, or one this person can open. */
 async function pickMatter(u, raw) {
