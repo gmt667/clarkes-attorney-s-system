@@ -148,6 +148,18 @@ If the `.htaccess` from step 6 gives "403 Forbidden" or "500 Internal Server Err
 
 If the page loads but signing in redirects in a loop, the host is not passing the https header: set `HTTPS=0` (the address still uses https through Apache) and ask the host to allow `RequestHeader` in .htaccess.
 
+### Updating on cPanel
+
+In cPanel → Terminal. Staff keep their usernames and passwords, and all records stay:
+
+```
+curl -fsSL https://raw.githubusercontent.com/gmt667/clarkes-attorney-s-system/connect-website-and-system/deploy/cpanel/update.sh -o ~/update.sh
+bash ~/update.sh backup   # only a backup, to download
+bash ~/update.sh          # backup, checks, then the new system and website
+```
+
+It stops before changing anything if it finds PHP files in the web folders, which should have none. The website comes from the `built-site` branch of its repository.
+
 ### Daily jobs
 
 | Job | Command | When |
