@@ -100,7 +100,7 @@ test("changes need the office header", async () => {
 
 test("pages open for each role", async () => {
   const inv = await invoice("issued"), e = await event();
-  const a = await one("INSERT INTO appointments (name, phone, lawyer_id, start) VALUES ('A', '1', $1, $2) RETURNING id", [U.lawyer.id, at(12)]);
+  const a = await one("WITH n AS (INSERT INTO appointments (name, phone, start) VALUES ('A', '1', $2) RETURNING id) INSERT INTO appointment_lawyers (appointment_id, user_id) SELECT id, $1 FROM n RETURNING appointment_id AS id", [U.lawyer.id, at(12)]);
   const common = ["/dashboard", "/clients", `/clients/${c.id}`, "/matters", `/matters/${m.id}`, "/search?q=mine"];
   const work = ["/matters/options", "/conflicts?q=zebra", "/calendar", "/calendar?month=2025-02", "/dates/options", `/dates/${e.id}`,
     "/appointments", "/appointments?show=all", "/appointments/options", `/appointments/${a.id}`];
@@ -242,10 +242,48 @@ test("an adjournment makes the next date", async () => {
 test("double booking is refused", async () => {
   const s = await as("secretary");
   await event({ start: at(9) });
-  const d = { name: "V", phone: "1", area: "ip", lawyer_id: U.lawyer.id, minutes: 60, status: "confirmed" };
+  const d = { name: "V", phone: "1", area: "ip", lawyers: [U.lawyer.id], minutes: 60, status: "confirmed" };
   assert.equal((await s.post("/appointments", { ...d, start: toLocalInput(at(14)) })).status, 201);
   for (const h of [14, 9]) assert.equal((await s.post("/appointments", { ...d, start: toLocalInput(at(h)) })).status, 400, `${h}:00`);
   assert.equal((await s.post("/appointments", { ...d, start: toLocalInput(at(15)) })).status, 201);
+});
+
+test("an appointment can have several lawyers", async () => {
+  const sec = await as("secretary"), law = await as("lawyer"), other = await as("other");
+  const v = { name: "Mr Banda", phone: "1", area: "ip", minutes: 60, status: "confirmed", start: toLocalInput(at(14)) };
+  assert.ok((await sec.post("/appointments", { ...v, lawyers: [] })).body.errors.lawyers);
+  assert.ok((await sec.post("/appointments", { ...v, lawyers: [U.lawyer.id, U.accounts.id] })).body.errors.lawyers);
+  const { id } = (await sec.post("/appointments", { ...v, lawyers: [U.lawyer.id, U.other.id] })).body;
+  const seen = async s => (await s.get("/appointments")).body.rows;
+  assert.deepEqual((await seen(sec)).map(a => a.lawyer_name), ["law, other"]);
+  const told = async s => (await s.get("/notifications")).body.rows.filter(n => n.title.startsWith("New appointment")).length;
+  for (const s of [law, other]) { assert.equal((await seen(s)).length, 1); assert.equal(await told(s), 1); }
+  // Either of them being busy stops a second booking, and the message says who.
+  const r = await sec.post("/appointments", { ...v, lawyers: [U.partner.id, U.other.id] });
+  assert.match(r.body.errors.start, /^other already has an appointment/);
+  assert.equal((await sec.post("/appointments", { ...v, lawyers: [U.partner.id] })).status, 201);
+  // One is emailed and the other's email fails: only the second is tried again.
+  const quiet = { log() {}, error() {} }, sent = [];
+  let broken = true;
+  const transport = { sendMail: async m => { if (broken && m.to === "other@example.com") throw new Error("no"); sent.push(m.to); } };
+  await q("UPDATE appointments SET start = now() + interval '3 hours'");
+  await sendReminders({ transport, log: quiet }); broken = false;
+  await sendReminders({ transport, log: quiet }); await sendReminders({ transport, log: quiet });
+  assert.deepEqual(sent.filter(x => x !== "pat@example.com").sort(), ["law@example.com", "other@example.com"]);
+  // A lawyer may add or remove others, but not themselves. Whoever is removed no longer sees it.
+  assert.ok((await law.put(`/appointments/${id}`, { ...v, lawyers: [U.other.id] })).body.errors.lawyers);
+  assert.equal((await law.put(`/appointments/${id}`, { ...v, lawyers: [U.lawyer.id] })).status, 200);
+  assert.equal((await other.get(`/appointments/${id}`)).status, 404);
+  assert.equal(await told(law), 1);
+});
+
+test("appointments from before keep their lawyer when the database is updated", async () => {
+  await q("ALTER TABLE appointments ADD COLUMN lawyer_id int REFERENCES users, ADD COLUMN reminded_at timestamptz");
+  const a = await one("INSERT INTO appointments (name, phone, lawyer_id, start, reminded_at) VALUES ('Old', '1', $1, now(), now()) RETURNING id", [U.lawyer.id]);
+  await migrate({ url: testUrl, quiet: true });
+  await migrate({ url: testUrl, quiet: true });
+  const rows = (await pool.query("SELECT appointment_id, user_id, reminded_at IS NOT NULL AS reminded FROM appointment_lawyers")).rows;
+  assert.deepEqual(rows, [{ appointment_id: a.id, user_id: U.lawyer.id, reminded: true }]);
 });
 
 test("public booking", async () => {

@@ -29,10 +29,15 @@ export function eventVis(u, P) {
 export const invoiceVis = (u, P) => (u.can.seesInvoices ? matterVis(u, "m", P) : "FALSE");
 export function apptVis(u, a, P) {
   if (["partner", "admin", "secretary"].includes(u.role)) return "TRUE";
-  return u.role === "lawyer" ? `${a}.lawyer_id = ${P(u.id)}` : "FALSE";
+  return u.role === "lawyer" ? `EXISTS (SELECT 1 FROM appointment_lawyers v WHERE v.appointment_id = ${a}.id AND v.user_id = ${P(u.id)})` : "FALSE";
 }
 
 // Shared row shapes for lists.
+/** Appointments as `a`, with the ids and names of all their lawyers. */
+export const APPT_ROW = `SELECT a.*, w.lawyers, w.lawyer_name FROM appointments a CROSS JOIN LATERAL (
+  SELECT COALESCE(array_agg(l.id ORDER BY l.first_name, l.last_name, l.username), '{}') AS lawyers,
+    COALESCE(string_agg(uname(l), ', ' ORDER BY l.first_name, l.last_name, l.username), '') AS lawyer_name
+  FROM appointment_lawyers al JOIN users l ON l.id = al.user_id WHERE al.appointment_id = a.id) w`;
 export const MATTER_ROW = `SELECT m.id, m.number, m.title, m.area, m.status, m.client_id, c.name AS client_name, uname(l) AS lead_name
   FROM matters m JOIN clients c ON c.id = m.client_id JOIN users l ON l.id = m.lead_id`;
 export const INVOICE_ROW = `SELECT i.id, i.number, i.date, i.due, i.status, i.total, i.paid, i.balance, m.title AS matter_title,
@@ -60,9 +65,11 @@ export const invoiceOut = i => { const [state, state_label] = invoiceState(i); r
 const keep = (current, col = "id") => (current ? ` OR ${col} = ${Number(current)}` : "");
 
 /** Who can lead a case or take an appointment. The administrator is not a lawyer, so is not offered. */
-export const lawyerOptions = (current, onlyId) =>
-  all(`SELECT id, uname(u) AS name FROM users u WHERE (is_active AND role IN ('lawyer', 'partner')${onlyId ? ` AND id = ${Number(onlyId)}` : ""})${keep(current)}
+export const lawyerOptions = current => {
+  const ids = [current].flat().map(Number).filter(Boolean);
+  return all(`SELECT id, uname(u) AS name FROM users u WHERE (is_active AND role IN ('lawyer', 'partner'))${ids.length ? ` OR id IN (${ids.join(",")})` : ""}
        ORDER BY first_name, last_name, username`);
+};
 export const teamOptions = current => {
   const ids = (current || []).map(Number).filter(Boolean);
   return all(`SELECT id, uname(u) AS name FROM users u WHERE (is_active AND role IN ('lawyer', 'partner', 'intern'))${ids.length ? ` OR id IN (${ids.join(",")})` : ""}

@@ -1,7 +1,7 @@
 import express from "express";
-import { all, one, q, params, paged, log } from "../db.js";
+import { all, one, q, tx, params, paged, log } from "../db.js";
 import { Form, Invalid, notFound, toId } from "../check.js";
-import { allow, apptVis, apptOut, lawyerOptions, clientOptions } from "../access.js";
+import { allow, apptVis, apptOut, APPT_ROW as ROW, lawyerOptions, clientOptions } from "../access.js";
 import { AREAS, APPT_STATUS, label } from "../../shared/choices.js";
 import { fmt, fromLocal, localDate } from "../../shared/time.js";
 import { tell, tellFrontDesk } from "../notices.js";
@@ -16,12 +16,10 @@ async function getAppt(u, rawId) {
   const id = toId(rawId);
   if (!id) throw notFound();
   const P = params();
-  const a = await one(`SELECT a.* FROM appointments a WHERE a.id = ${P(id)} AND ${apptVis(u, "a", P)}`, P.values);
+  const a = await one(`${ROW} WHERE a.id = ${P(id)} AND ${apptVis(u, "a", P)}`, P.values);
   if (!a) throw notFound();
   return apptOut(a);
 }
-
-const ROW = "SELECT a.*, uname(l) AS lawyer_name FROM appointments a LEFT JOIN users l ON l.id = a.lawyer_id";
 
 r.get("/appointments", see, async (req, res) => {
   const u = req.user, show = req.query.show === "all" ? "all" : "coming";
@@ -39,7 +37,7 @@ r.get("/appointments", see, async (req, res) => {
 
 async function options(u, a) {
   return {
-    lawyers: await lawyerOptions(a?.lawyer_id, u.role === "lawyer" ? u.id : null),
+    lawyers: await lawyerOptions(a?.lawyers),
     clients: await clientOptions(u, a?.client_id),
   };
 }
@@ -59,42 +57,57 @@ async function readAppt(u, body, a) {
   f.email("email");
   f.pick("client_id", opts.clients, { required: false });
   f.choice("area", AREAS, { def: "other" });
-  f.pick("lawyer_id", opts.lawyers, { required: false });
+  f.pickMany("lawyers", opts.lawyers);
   f.datetime("start", { required: false });
   f.int("minutes", { min: 10, max: 480, def: 30 });
   f.choice("status", APPT_STATUS, { def: "confirmed" });
   f.str("message", { max: MAX_MESSAGE });
   const d = f.data;
-  if (u.role === "lawyer" && !d.lawyer_id && !f.errors.lawyer_id) f.err("lawyer_id", "Choose yourself.");
+  if (u.role === "lawyer" && !d.lawyers.includes(u.id) && !f.errors.lawyers) f.err("lawyers", "Keep yourself ticked, or you will lose access to this appointment.");
   if (!f.ok()) f.done();
   if (["confirmed", "done"].includes(d.status)) {
-    for (const k of ["lawyer_id", "start"]) if (!d[k]) f.err(k, "Needed to confirm the appointment.");
+    if (!d.lawyers.length) f.err("lawyers", "Choose at least one lawyer to confirm the appointment.");
+    if (!d.start) f.err("start", "Needed to confirm the appointment.");
     f.done();
   }
   if (d.status === "confirmed") {
-    // The same lawyer cannot be in two appointments, or in an appointment during a court date or meeting.
-    const end = new Date(+d.start + d.minutes * 60000);
-    const name = (await one("SELECT uname(u) AS n FROM users u WHERE id = $1", [d.lawyer_id])).n;
-    const clash = await one(`SELECT start FROM appointments WHERE lawyer_id = $1 AND status = 'confirmed' AND id <> $2
-      AND start < $3 AND start + minutes * interval '1 minute' > $4 ORDER BY start LIMIT 1`, [d.lawyer_id, a?.id || 0, end, d.start]);
-    if (clash) f.err("start", `${name} already has an appointment at ${fmt(clash.start, "H:i")}.`);
-    const court = await one(`SELECT start FROM events WHERE assigned_to = $1 AND NOT done AND kind IN ('court', 'meeting')
-      AND start < $2 AND start > $3 ORDER BY start LIMIT 1`, [d.lawyer_id, end, new Date(+d.start - 3600000)]);
-    if (court && !clash) f.err("start", `${name} has a court date or meeting at ${fmt(court.start, "H:i")}.`);
+    // None of the lawyers can be in two appointments, or in an appointment during a court date or meeting.
+    const end = new Date(+d.start + d.minutes * 60000), busy = [];
+    for (const id of d.lawyers) {
+      const name = (await one("SELECT uname(u) AS n FROM users u WHERE id = $1", [id])).n;
+      const clash = await one(`SELECT b.start FROM appointments b JOIN appointment_lawyers l ON l.appointment_id = b.id
+        WHERE l.user_id = $1 AND b.status = 'confirmed' AND b.id <> $2
+        AND b.start < $3 AND b.start + b.minutes * interval '1 minute' > $4 ORDER BY b.start LIMIT 1`, [id, a?.id || 0, end, d.start]);
+      if (clash) { busy.push(`${name} already has an appointment at ${fmt(clash.start, "H:i")}.`); continue; }
+      const court = await one(`SELECT start FROM events WHERE assigned_to = $1 AND NOT done AND kind IN ('court', 'meeting')
+        AND start < $2 AND start > $3 ORDER BY start LIMIT 1`, [id, end, new Date(+d.start - 3600000)]);
+      if (court) busy.push(`${name} has a court date or meeting at ${fmt(court.start, "H:i")}.`);
+    }
+    if (busy.length) f.err("start", busy.join(" "));
   }
   return f.done();
 }
-/** A lawyer is told when someone else books them. */
-async function tellLawyer(u, id, d) {
-  if (d.status !== "confirmed" || d.lawyer_id === u.id) return;
-  await tell([d.lawyer_id], { key: `appointment:${id}:${+d.start}:booked`, title: `New appointment: ${fmt(d.start, "D j M, H:i")}`, body: `With ${d.name}`, url: `/appointments/${id}` });
+/** Each lawyer is told once when someone else books them for this time. */
+async function tellLawyers(u, id, d) {
+  if (d.status !== "confirmed") return;
+  await tell(d.lawyers.filter(x => x !== u.id), { key: `appointment:${id}:${+d.start}:booked`, title: `New appointment: ${fmt(d.start, "D j M, H:i")}`, body: `With ${d.name}`, url: `/appointments/${id}` });
 }
-const FIELDS = ["name", "phone", "email", "client_id", "area", "lawyer_id", "start", "minutes", "status", "message"];
+/** Lawyers who stay keep their reminder, unless the time moved. */
+async function saveLawyers(id, lawyers, moved) {
+  await q("DELETE FROM appointment_lawyers WHERE appointment_id = $1 AND user_id <> ALL($2)", [id, lawyers]);
+  if (moved) await q("UPDATE appointment_lawyers SET reminded_at = NULL WHERE appointment_id = $1", [id]);
+  for (const l of lawyers) await q("INSERT INTO appointment_lawyers (appointment_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [id, l]);
+}
+const FIELDS = ["name", "phone", "email", "client_id", "area", "start", "minutes", "status", "message"];
 
 r.post("/appointments", see, async (req, res) => {
   const d = await readAppt(req.user, req.body);
-  const a = await one(`INSERT INTO appointments (${FIELDS.join(", ")}) VALUES (${FIELDS.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING id`, FIELDS.map(f => d[f]));
-  await tellLawyer(req.user, a.id, d);
+  const a = await tx(async () => {
+    const row = await one(`INSERT INTO appointments (${FIELDS.join(", ")}) VALUES (${FIELDS.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING id`, FIELDS.map(f => d[f]));
+    await saveLawyers(row.id, d.lawyers);
+    return row;
+  });
+  await tellLawyers(req.user, a.id, d);
   await log(req.user.id, `Saved appointment for ${d.name} (${label(APPT_STATUS, d.status)})`);
   res.status(201).json({ id: a.id });
 });
@@ -103,10 +116,11 @@ r.put("/appointments/:id", see, async (req, res) => {
   const a = await getAppt(req.user, req.params.id);
   const d = await readAppt(req.user, req.body, a);
   const moved = +new Date(d.start || 0) !== +new Date(a.start || 0);
-  const news = moved || d.lawyer_id !== a.lawyer_id || d.status !== a.status;
-  await q(`UPDATE appointments SET ${FIELDS.map((f, i) => `${f} = $${i + 1}`).join(", ")}${moved ? ", reminded_at = NULL" : ""} WHERE id = $${FIELDS.length + 1}`,
-    [...FIELDS.map(f => d[f]), a.id]);
-  if (news) await tellLawyer(req.user, a.id, d);
+  await tx(async () => {
+    await q(`UPDATE appointments SET ${FIELDS.map((f, i) => `${f} = $${i + 1}`).join(", ")} WHERE id = $${FIELDS.length + 1}`, [...FIELDS.map(f => d[f]), a.id]);
+    await saveLawyers(a.id, d.lawyers, moved);
+  });
+  await tellLawyers(req.user, a.id, d);
   await log(req.user.id, `Saved appointment for ${d.name} (${label(APPT_STATUS, d.status)})`);
   res.json({ id: a.id });
 });

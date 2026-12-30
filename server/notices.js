@@ -2,7 +2,7 @@
 // Titles never name a client, because they can pop up on a screen others can see. Names go in the body, shown only in the system.
 import express from "express";
 import { all, one, q, params } from "./db.js";
-import { eventVis } from "./access.js";
+import { eventVis, APPT_ROW } from "./access.js";
 import { EVENT_KINDS, label } from "../shared/choices.js";
 import { addDays, fmt, localDate } from "../shared/time.js";
 
@@ -44,8 +44,8 @@ async function remind(u) {
 
   if (u.can.seesAppointments) {
     const desk = u.role === "secretary";
-    for (const a of await all(`SELECT a.*, uname(l) AS lawyer_name FROM appointments a LEFT JOIN users l ON l.id = a.lawyer_id
-        WHERE a.status = 'confirmed' AND a.start >= now() AND a.start::date <= $1::date AND ($2 OR a.lawyer_id = $3)`, [addDays(today, 1), desk, u.id])) {
+    for (const a of await all(`${APPT_ROW}
+        WHERE a.status = 'confirmed' AND a.start >= now() AND a.start::date <= $1::date AND ($2 OR $3 = ANY(w.lawyers))`, [addDays(today, 1), desk, u.id])) {
       const at = +new Date(a.start), body = desk ? `${a.name}, with ${a.lawyer_name}` : `With ${a.name}`;
       if (at - now <= HOUR / 2) await add(`appointment:${a.id}:${at}:now`, `Appointment at ${fmt(a.start, "H:i")} today`, body, `/appointments/${a.id}`);
       else if (!desk) await add(`appointment:${a.id}:${at}:soon`, `Appointment on ${fmt(a.start, "D j M, H:i")}`, body, `/appointments/${a.id}`);

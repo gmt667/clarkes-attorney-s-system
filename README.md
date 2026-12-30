@@ -74,7 +74,11 @@ The page gives the same answer whether or not the account exists. Three requests
 Each role has its own **Dashboard** and its own menu.
 
 - **Partner**: the whole firm. Figures for the month, each lawyer's workload, overdue dates and invoices, appointment requests and recent activity. Also Staff, Activity log and Settings.
+- **Administrator**: everything the partner sees, with enquiries, today's appointments and staff accounts first.
 - **Lawyer**: their own dates, open cases and appointments, and what is owed on their cases. They see only the cases they lead or are on the team for.
+- **Intern**: what is assigned to them, the cases they help on, and the latest documents on those cases.
+- **Process server**: a card for each set of papers to serve, today's first, with a button to record who received them. Made for a phone.
+- **Logistics**: the same for deliveries and errands, without the case name.
 - **Secretary / reception**: the front desk. Appointment requests to answer, today's and this week's appointments, and the firm's court dates and deadlines. No invoices.
 - **Accounts**: money owed, overdue invoices, drafts to issue and the latest payments. Firm documents, but no notes, case documents or dates.
 
@@ -166,7 +170,7 @@ The bell at the top of every page shows new work and reminders, with a tone. It 
 |---|---|
 | Reception, administrator and partners | New website enquiries and appointment requests, and any left more than a day |
 | The person a date is assigned to | Court dates, deadlines, meetings and tasks: when given one, from its reminder day, an hour before, and past dates with no outcome |
-| Lawyers | Appointments booked for them, the day before and half an hour before. Reception is told half an hour before |
+| Lawyers | Appointments booked for them (one appointment can have several lawyers, and each is told), the day before and half an hour before. Reception is told half an hour before |
 | Accounts, administrator and partners | Each day, invoices overdue or due within 3 days |
 
 Each person picks the tone on their own device, or no sound, and can turn on pop-ups for when they are in another window. Pop-ups never show a client's name. Checking for notifications does not count as activity, so people are still signed out after 4 idle hours.

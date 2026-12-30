@@ -1,7 +1,7 @@
 // Today page, search and conflict check.
 import express from "express";
 import { all, one, params, like, log } from "../db.js";
-import { allow, matterVis, clientVis, eventVis, invoiceVis, apptVis, MATTER_ROW, INVOICE_ROW, EVENT_ROW,
+import { allow, matterVis, clientVis, eventVis, invoiceVis, apptVis, APPT_ROW, MATTER_ROW, INVOICE_ROW, EVENT_ROW,
   matterOut, eventFor, invoiceOut, apptOut } from "../access.js";
 import { localDate } from "../../shared/time.js";
 
@@ -23,7 +23,7 @@ r.get("/dashboard", async (req, res) => {
     const vis = apptVis(u, "a", P);
     out.requests = (await all(`SELECT a.* FROM appointments a WHERE a.status = 'requested' AND ${vis} ORDER BY a.created_at`, P.values)).map(apptOut);
     P = params();
-    out.appointments = (await all(`SELECT a.*, uname(l) AS lawyer_name FROM appointments a LEFT JOIN users l ON l.id = a.lawyer_id
+    out.appointments = (await all(`${APPT_ROW}
       WHERE a.status = 'confirmed' AND (a.start AT TIME ZONE current_setting('TimeZone'))::date = ${P(today)} AND ${apptVis(u, "a", P)}
       ORDER BY a.start, a.id`, P.values)).map(apptOut);
   }
@@ -55,16 +55,27 @@ r.get("/dashboard", async (req, res) => {
       ORDER BY u.id, p.created_at DESC`);
     out.activity = await all("SELECT a.at, a.action, uname(u) AS who FROM audit_log a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.id DESC LIMIT 8");
   }
+  if (u.role === "admin") {
+    out.staff = await all("SELECT role, COUNT(*) AS n FROM users WHERE is_active GROUP BY role");
+    out.not_signed_in = await all("SELECT id, uname(u) AS name FROM users u WHERE is_active AND last_login IS NULL ORDER BY first_name, last_name, username");
+  }
+  if (u.role === "intern") {
+    P = params();
+    out.documents = await all(`SELECT d.id, d.title, m.number, COALESCE(d.updated_at, d.uploaded_at) AS changed_at FROM documents d JOIN matters m ON m.id = d.matter_id
+      WHERE ${matterVis(u, "m", P)} ORDER BY changed_at DESC LIMIT 8`, P.values);
+  }
   if (["lawyer", "intern"].includes(u.role)) {
     P = params();
     out.my_matters = (await all(`${MATTER_ROW} WHERE m.status = 'open' AND ${matterVis(u, "m", P)} ORDER BY m.id DESC LIMIT 10`, P.values)).map(matterOut);
   }
   if (u.can.tasksOnly) {
     P = params();
+    out.done_month = (await one(`SELECT COUNT(*) AS n FROM events e WHERE e.done AND ${eventVis(u, P)} AND e.start >= ${P(month)}::date`, P.values)).n;
+    P = params();
     out.done = (await all(`${EVENT_ROW} WHERE e.done AND e.start > now() - interval '30 days' AND ${eventVis(u, P)} ORDER BY e.start DESC LIMIT 15`, P.values)).map(e => eventFor(u, e));
   }
   if (u.role === "secretary") {
-    out.week = (await all(`SELECT a.*, uname(l) AS lawyer_name FROM appointments a LEFT JOIN users l ON l.id = a.lawyer_id
+    out.week = (await all(`${APPT_ROW}
       WHERE a.status = 'confirmed' AND a.start::date > $1::date AND a.start::date <= $1::date + 7 ORDER BY a.start`, [today])).map(apptOut);
   }
   if (u.role === "accounts") {

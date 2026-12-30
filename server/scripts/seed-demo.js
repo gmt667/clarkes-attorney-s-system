@@ -38,7 +38,8 @@ export async function seedDemo() {
     await ev(m3, "meeting", "Meet the committee", 6, 14, b);
     await q("INSERT INTO notes (matter_id, author_id, text) VALUES ($1, $2, $3)", [m1, a, "Client confirmed the delivery notes were never signed."]);
     await q(`INSERT INTO appointments (name, phone, area, message, preferred, status, from_website) VALUES ('Sample Visitor', '+265 000 000 004', 'property', 'I need help with a lease.', $1, 'requested', true)`, [addDays(today, 3)]);
-    await q(`INSERT INTO appointments (name, phone, client_id, lawyer_id, start, area) VALUES ('Test Client Banda', '+265 000 000 002', $1, $2, $3, 'property')`, [c2, b, at(1, 11)]);
+    await q(`WITH n AS (INSERT INTO appointments (name, phone, client_id, start, area) VALUES ('Test Client Banda', '+265 000 000 002', $1, $3, 'property') RETURNING id)
+      INSERT INTO appointment_lawyers (appointment_id, user_id) SELECT id, $2 FROM n`, [c2, b, at(1, 11)]);
     const inv = async (m, d, due, status, lines) => {
       const i = (await one("INSERT INTO invoices (number, matter_id, date, due, status, created_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
         [await nextNumber("INV", year), m, addDays(today, d), addDays(today, due), status, acc])).id;

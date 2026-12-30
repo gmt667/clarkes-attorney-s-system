@@ -156,3 +156,8 @@ main .link{color:var(--brand)}
 .quick{margin:0 0 20px}.poster h3{margin-top:6px}.pick{margin-bottom:16px}.cover{margin-bottom:16px}.cover input{padding:0;min-height:30px;border:0;accent-color:var(--brand)}
 .thumb{align-self:start}.set-of+.set-of{margin-top:20px}.after{margin-top:12px}
 @media(min-width:861px){.poster>section:last-child{position:sticky;top:16px}}
+
+/* Process server and logistics: one card for each job */
+.jobs{list-style:none;margin:0 0 8px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:0 18px;align-items:stretch}
+.job{display:flex;flex-direction:column}.job h3{margin:2px 0 8px}.job p{margin:0}.job dl{margin:0 0 14px}.job .btn{margin-top:auto;text-align:center}.job-when{font-size:1.25rem;font-weight:700}.job-when .dim{font-weight:400}
+.jobs-count{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px}.jobs-count p{padding:0}

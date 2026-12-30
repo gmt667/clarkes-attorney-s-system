@@ -1,6 +1,8 @@
 // Dashboards (one for each role), search and conflict check.
 import { Link, useSearchParams, useNavigate } from "react-router";
 import { useEffect } from "react";
+import { ROLES } from "../../../shared/choices.js";
+import { localDate } from "../../../shared/time.js";
 import { PostPicture } from "./website.jsx";
 import { Agenda, Head, InvoicesTable, Loaded, MattersTable, fmt, mwk, useLoad, useUser } from "../ui.jsx";
 
@@ -11,7 +13,7 @@ export function Dashboard() {
   const state = useLoad("/dashboard");
   const { reload } = state;
   useEffect(() => { window.addEventListener("office-news", reload); return () => window.removeEventListener("office-news", reload); }, [reload]);
-  const Page = { partner: PartnerToday, admin: PartnerToday, lawyer: LawyerToday, secretary: SecretaryToday, accounts: AccountsToday, intern: InternToday, process: TasksToday, logistics: TasksToday }[u.role];
+  const Page = { partner: PartnerToday, admin: AdminToday, lawyer: LawyerToday, secretary: SecretaryToday, accounts: AccountsToday, intern: InternToday, process: ProcessToday, logistics: LogisticsToday }[u.role];
   return <Loaded state={state}>{d => <Page d={d} />}</Loaded>;
 }
 
@@ -22,8 +24,8 @@ const Coming = ({ d, title = "Next 14 days" }) => (
   <section className="card"><h2>{title}</h2>
     {d.coming.length ? <Agenda rows={d.coming} showCase /> : <p className="dim">No court dates or deadlines in the next 14 days.</p>}</section>
 );
-const Requests = ({ d }) => d.requests?.length > 0 && (
-  <section className="card"><h2>Appointment requests waiting</h2><ul className="plain">{d.requests.map(a => (
+const Requests = ({ d, always }) => (always || d.requests?.length > 0) && (
+  <section className="card"><h2>Enquiries and requests waiting</h2>{!d.requests.length && <p className="dim">None waiting.</p>}<ul className="plain">{d.requests.map(a => (
     <li key={a.id}><Link to={`/appointments/${a.id}`}>{a.name}</Link><span className="dim">{a.area_label}, sent {fmt(a.created_at, "j M, H:i")}</span></li>
   ))}</ul></section>
 );
@@ -38,15 +40,8 @@ const LateInvoices = ({ d }) => d.late?.length > 0 && (
 );
 const Fig = ({ to, value, text }) => <p><Link to={to}><b>{value}</b> {text}</Link></p>;
 
-// Partner and administrator: the whole firm at a glance, who is carrying what, and recent activity.
-function PartnerToday({ d }) {
-  const f = d.figures;
-  return (
-    <>
-      <Head title="Dashboard" sub={fmt(d.today, "l j F Y")}>
-        <Link className="btn" to="/cases/new">Open a case</Link><Link className="btn quiet" to="/staff">Staff</Link><Link className="btn quiet" to="/activity">Activity log</Link><PostPicture />
-      </Head>
-      <section className="card figures grid">
+const FirmFigures = ({ d, d: { figures: f } }) => (
+  <section className="card figures grid">
         <Fig to="/cases" value={d.open_matters} text={`open case${d.open_matters === 1 ? "" : "s"}`} />
         <Fig to="/invoices" value={`MWK ${mwk(d.owed)}`} text={`owed on ${plural(d.unpaid_count, "invoice")}`} />
         <Fig to="/invoices?show=all" value={`MWK ${mwk(f.paid_month)}`} text="received this month" />
@@ -54,24 +49,41 @@ function PartnerToday({ d }) {
         <Fig to="/cases?status=all" value={f.new_cases} text="cases opened this month" />
         <Fig to="/clients" value={f.new_clients} text="new clients this month" />
       </section>
-      {d.reset_requests.length > 0 && <section className="card alert"><h2>Forgotten passwords to sort out</h2>
+);
+const ForgottenPasswords = ({ d }) => d.reset_requests.length > 0 && <section className="card alert"><h2>Forgotten passwords to sort out</h2>
         <p className="dim">These people asked for a new password, but no email or text message could be sent. Phone them to check it was them,
           then open their name and set a temporary password.</p>
         <ul className="plain">{d.reset_requests.map(r => (
           <li key={r.id}><Link to={`/staff/${r.id}`}>{r.name}</Link><span className="dim">{r.phone || "No phone on file"}, {r.email}, asked {fmt(r.created_at, "j M, H:i")}</span></li>
-        ))}</ul></section>}
-      <Overdue d={d} />
-      <section className="card workload"><h2>Lawyers' workload</h2><div className="scroll"><table>
+        ))}</ul></section>;
+const Workload = ({ d }) => (
+  <section className="card workload"><h2>Lawyers' workload</h2><div className="scroll"><table>
         <thead><tr><th>Lawyer</th><th className="n">Open cases led</th><th className="n">Dates in next 14 days</th><th className="n">Past dates, no outcome</th></tr></thead>
         <tbody>{d.workload.map(w => (
           <tr key={w.id}><td>{w.name}</td><td className="n">{w.open_cases}</td><td className="n">{w.coming}</td><td className={`n${w.overdue ? " warn" : ""}`}>{w.overdue}</td></tr>
         ))}</tbody></table></div></section>
+);
+const RecentActivity = ({ d }) => (
+  <section className="card"><h2>Recent activity</h2><ul className="plain">{d.activity.map((a, i) => (
+            <li key={i}>{a.action}<span className="dim">{a.who || "System"}, {fmt(a.at, "j M, H:i")}</span></li>
+          ))}</ul><p><Link to="/activity">Full activity log</Link></p></section>
+);
+
+// Partner: the whole firm at a glance, who is carrying what, and recent activity.
+function PartnerToday({ d }) {
+  return (
+    <>
+      <Head title="Dashboard" sub={fmt(d.today, "l j F Y")}>
+        <Link className="btn" to="/cases/new">Open a case</Link><Link className="btn quiet" to="/staff">Staff</Link><Link className="btn quiet" to="/activity">Activity log</Link><PostPicture />
+      </Head>
+      <FirmFigures d={d} />
+      <ForgottenPasswords d={d} />
+      <Overdue d={d} />
+      <Workload d={d} />
       <div className="cols">
         <div><Coming d={d} /><LateInvoices d={d} /></div>
         <div><Requests d={d} /><TodayAppointments d={d} />
-          <section className="card"><h2>Recent activity</h2><ul className="plain">{d.activity.map((a, i) => (
-            <li key={i}>{a.action}<span className="dim">{a.who || "System"}, {fmt(a.at, "j M, H:i")}</span></li>
-          ))}</ul><p><Link to="/activity">Full activity log</Link></p></section></div>
+          <RecentActivity d={d} /></div>
       </div>
     </>
   );
@@ -103,30 +115,100 @@ function LawyerToday({ d }) {
   );
 }
 
-// Intern: the cases they are added to, and what is assigned on them.
-function InternToday({ d }) {
+// Administrator: as much as a partner sees, with the office first: enquiries, staff accounts, then the firm's work and money.
+function AdminToday({ d }) {
+  const total = d.staff.reduce((n, s) => n + Number(s.n), 0);
   return (
     <>
-      <Head title="Dashboard" sub={fmt(d.today, "l j F Y")}><Link className="btn quiet" to="/documents">Documents</Link></Head>
+      <Head title="Dashboard" sub={fmt(d.today, "l j F Y")}>
+        <Link className="btn" to="/staff/new">New staff account</Link><Link className="btn quiet" to="/appointments/new">New appointment</Link>
+        <Link className="btn quiet" to="/cases/new">Open a case</Link><PostPicture />
+      </Head>
+      <ForgottenPasswords d={d} />
+      <div className="cols even"><Requests d={d} always /><TodayAppointments d={d} /></div>
+      <FirmFigures d={d} />
       <Overdue d={d} />
-      <Coming d={d} title="Next 14 days on my cases" />
-      <section className="card"><h2>My open cases</h2>
-        {d.my_matters.length ? <MattersTable rows={d.my_matters} /> : <p className="dim">You are not on any case yet. A lawyer adds you on the case's Edit page.</p>}</section>
+      <Workload d={d} />
+      <div className="cols">
+        <div><Coming d={d} /><LateInvoices d={d} /></div>
+        <div>
+          <section className="card"><h2>{plural(total, "staff account")}</h2>
+            <ul className="plain">{ROLES.map(([role, name]) => [role, name, d.staff.find(s => s.role === role)?.n]).filter(x => x[2]).map(([role, name, n]) => (
+              <li key={role}>{name}: <b>{n}</b></li>))}</ul>
+            {d.not_signed_in.length > 0 && <><h3>Have never signed in</h3><ul className="plain">{d.not_signed_in.map(s => <li key={s.id}><Link to={`/staff/${s.id}`}>{s.name}</Link></li>)}</ul></>}
+            <p><Link to="/staff">All staff</Link></p></section>
+          <RecentActivity d={d} />
+        </div>
+      </div>
     </>
   );
 }
 
-// Process server and logistics: only the tasks given to them.
-function TasksToday({ d }) {
+// Intern: what is assigned to them first, then the cases they are added to.
+function InternToday({ d }) {
+  const u = useUser();
+  const mine = rows => rows.filter(e => e.assigned_to === u.id);
+  const late = mine(d.overdue), work = mine(d.coming), others = d.coming.filter(e => e.assigned_to !== u.id);
   return (
     <>
-      <Head title="My tasks" sub={fmt(d.today, "l j F Y")} />
-      {d.overdue.length > 0 && <section className="card alert"><h2>Tell us what happened</h2><p>Open each one and record the outcome.</p><Agenda rows={d.overdue} showCase /></section>}
-      <section className="card"><h2>Next 14 days</h2>{d.coming.length ? <Agenda rows={d.coming} showCase /> : <p className="dim">Nothing is waiting for you.</p>}</section>
-      {d.done.length > 0 && <section className="card"><h2>Done in the last 30 days</h2><Agenda rows={d.done} showCase /></section>}
+      <Head title="Dashboard" sub={fmt(d.today, "l j F Y")}>
+        <Link className="btn" to="/documents/upload">Upload a document</Link><Link className="btn quiet" to="/calendar">My calendar</Link>
+      </Head>
+      <section className="card figures grid">
+        <Fig to="/cases" value={d.open_matters} text={`case${d.open_matters === 1 ? "" : "s"} I am helping on`} />
+        <Fig to="/calendar" value={work.length} text="given to me, next 14 days" />
+        <Fig to="/calendar" value={others.length} text="other dates on my cases" />
+      </section>
+      {late.length > 0 && <section className="card alert"><h2>Record what happened</h2><Agenda rows={late} showCase /></section>}
+      <div className="cols">
+        <div>
+          <section className="card"><h2>Given to me</h2>{work.length ? <Agenda rows={work} showCase /> : <p className="dim">Nothing is assigned to you in the next 14 days.</p>}</section>
+          <section className="card"><h2>My cases</h2>
+            {d.my_matters.length ? <MattersTable rows={d.my_matters} /> : <p className="dim">You are not on any case yet. A lawyer adds you on the case's Edit page.</p>}</section>
+        </div>
+        <div>
+          <section className="card"><h2>Other dates on my cases</h2>{others.length ? <Agenda rows={others} showCase /> : <p className="dim">None in the next 14 days.</p>}</section>
+          <section className="card"><h2>Latest documents</h2>{d.documents.length ? <ul className="plain">{d.documents.map(x => (
+            <li key={x.id}><Link to={`/documents/${x.id}`}>{x.title}</Link><span className="dim">{x.number}, {fmt(x.changed_at, "j M, H:i")}</span></li>
+          ))}</ul> : <p className="dim">No documents on your cases yet.</p>}</section>
+        </div>
+      </div>
     </>
   );
 }
+
+// Process server and logistics: out of the office on a phone, so one large card for each job. They see only their own.
+const Job = ({ e, action }) => (
+  <li className={`card job${e.overdue ? " alert" : ""}`}>
+    <p className="job-when">{fmt(e.start, "H:i")} <span className="dim">{fmt(e.start, "D j M")}</span></p>
+    <h3>{e.title}</h3>
+    <dl className="long">
+      {e.place && <div><dt>Place</dt><dd>{e.place}</dd></div>}
+      <div><dt>File</dt><dd>{[e.matter_number, e.matter_title].filter(Boolean).join(", ")}</dd></div>
+    </dl>
+    <Link className="btn" to={`/dates/${e.id}`}>{action}</Link>
+  </li>
+);
+function Jobs({ d, title, today, action, late, nothing, done }) {
+  const now = d.coming.filter(e => localDate(e.start) === d.today), next = d.coming.filter(e => localDate(e.start) !== d.today);
+  const list = rows => <ul className="jobs">{rows.map(e => <Job key={e.id} e={e} action={action} />)}</ul>;
+  return (
+    <>
+      <Head title={title} sub={fmt(d.today, "l j F Y")}><Link className="btn quiet" to="/calendar">Calendar</Link></Head>
+      <section className="card figures jobs-count">
+        <p><b>{now.length}</b> today</p><p><b>{next.length}</b> coming up</p><p><b>{d.overdue.length}</b> to record</p><p><b>{d.done_month}</b> done this month</p>
+      </section>
+      {d.overdue.length > 0 && <><h2>{late}</h2>{list(d.overdue)}</>}
+      <h2>{today}</h2>{now.length ? list(now) : <p className="card dim">{nothing}</p>}
+      {next.length > 0 && <><h2>Next 14 days</h2>{list(next)}</>}
+      {d.done.length > 0 && <section className="card"><h2>{done}</h2><Agenda rows={d.done} showCase /></section>}
+    </>
+  );
+}
+const ProcessToday = ({ d }) => <Jobs d={d} title="Papers to serve" today="To serve today" action="Record who received them" late="Were these served?"
+  nothing="No papers to serve today." done="Served in the last 30 days" />;
+const LogisticsToday = ({ d }) => <Jobs d={d} title="Deliveries and errands" today="To do today" action="Record the delivery" late="Were these done?"
+  nothing="No deliveries or errands today." done="Done in the last 30 days" />;
 
 // Secretary / reception: the front desk. Requests to answer, who is coming in, and the firm's dates.
 function SecretaryToday({ d }) {

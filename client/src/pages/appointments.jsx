@@ -23,9 +23,9 @@ export function AppointmentList() {
           </table></div></section>}
           <Tabs name="show" current={d.show} items={[["coming", "Coming up"], ["all", "All"]]} />
           {d.rows.length ? <div className="card"><div className="scroll"><table>
-            <thead><tr><th>When</th><th>Name</th><th>Phone</th><th>About</th><th>Lawyer</th><th>Status</th></tr></thead>
+            <thead><tr><th>When</th><th>Name</th><th>Phone</th><th>About</th><th>Lawyers</th><th>Status</th></tr></thead>
             <tbody>{d.rows.map(a => <tr key={a.id}><td className="nowrap">{fmt(a.start, "D j M Y, H:i")}</td><td><Link to={`/appointments/${a.id}`}>{a.name}</Link></td>
-              <td className="nowrap">{a.phone}</td><td>{a.area_label}</td><td>{a.lawyer_name || ""}</td><td><Tag cls={a.status}>{a.status_label}</Tag></td></tr>)}</tbody>
+              <td className="nowrap">{a.phone}</td><td>{a.area_label}</td><td>{a.lawyer_name}</td><td><Tag cls={a.status}>{a.status_label}</Tag></td></tr>)}</tbody>
           </table></div><Pages data={d} /></div> : <p>No appointments to show.</p>}
         </>
       )}</Loaded>
@@ -41,8 +41,8 @@ export function AppointmentForm() {
     <Loaded state={state}>{d => {
       const a = d.appointment;
       const initial = a
-        ? { ...a, client_id: a.client_id ? String(a.client_id) : "", lawyer_id: a.lawyer_id ? String(a.lawyer_id) : "", start: toLocalInput(a.start), minutes: String(a.minutes) }
-        : { name: "", phone: "", email: "", client_id: "", area: "other", lawyer_id: u.role === "lawyer" ? String(u.id) : "", start: "", minutes: "30", status: "confirmed", message: "" };
+        ? { ...a, client_id: a.client_id ? String(a.client_id) : "", lawyers: a.lawyers.map(String), start: toLocalInput(a.start), minutes: String(a.minutes) }
+        : { name: "", phone: "", email: "", client_id: "", area: "other", lawyers: u.role === "lawyer" ? [String(u.id)] : [], start: "", minutes: "30", status: "confirmed", message: "" };
       return <AppointmentFormBody id={id} appt={a} initial={initial} options={a ? d.options : d} />;
     }}</Loaded>
   );
@@ -59,7 +59,7 @@ function AppointmentFormBody({ id, appt, initial, options }) {
     <>
       <Head title={id ? "Appointment" : "New appointment"} />
       {appt?.from_website && <p className="msg info">Requested online on {fmt(appt.created_at, "j F Y, H:i")}.
-        {appt.preferred && ` Preferred date: ${fmt(appt.preferred, "l j F Y")}.`} Choose a lawyer and time and set the status to Confirmed, then phone the person to tell them.</p>}
+        {appt.preferred && ` Preferred date: ${fmt(appt.preferred, "l j F Y")}.`} Choose one or more lawyers and a time and set the status to Confirmed, then phone the person to tell them.</p>}
       <form className="card" onSubmit={submit} noValidate>
         <Fields values={form.values} set={form.set} errors={form.errors} spec={[
           { name: "name", label: "Full name", required: true },
@@ -67,7 +67,7 @@ function AppointmentFormBody({ id, appt, initial, options }) {
           { name: "email", label: "Email", type: "email" },
           { name: "client_id", label: "Existing client, if any", type: "select", options: options.clients },
           { name: "area", label: "What is it about?", type: "select", options: opts(AREAS), required: true, noBlank: true },
-          { name: "lawyer_id", label: "Lawyer", type: "select", options: options.lawyers },
+          { name: "lawyers", label: "Lawyers (tick one or more)", type: "checks", options: options.lawyers },
           { name: "start", label: "Date and time", type: "datetime" },
           { name: "minutes", label: "Length in minutes", type: "number", step: "1", required: true },
           { name: "status", label: "Status", type: "select", options: opts(APPT_STATUS), required: true, noBlank: true },

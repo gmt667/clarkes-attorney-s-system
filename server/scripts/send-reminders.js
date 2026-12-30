@@ -20,13 +20,14 @@ export async function sendReminders({ transport, log = console } = {}) {
   for (const e of await all(`SELECT e.*, m.number, u.email, u.is_active, uname(u) AS person FROM events e JOIN matters m ON m.id = e.matter_id
       JOIN users u ON u.id = e.assigned_to WHERE NOT e.done AND e.reminded_at IS NULL AND e.start >= now()`)) {
     if (localDate(e.start) <= addDays(today, e.remind_days))
-      jobs.push({ table: "events", row: e, subject: `${label(EVENT_KINDS, e.kind)}: ${e.title}`, detail: `File: ${e.number}\nPlace: ${e.place || "not given"}` });
+      jobs.push({ done: "UPDATE events SET reminded_at = $1 WHERE id = $2", ids: [e.id], row: e, subject: `${label(EVENT_KINDS, e.kind)}: ${e.title}`, detail: `File: ${e.number}\nPlace: ${e.place || "not given"}` });
   }
-  for (const a of await all(`SELECT a.*, u.email, u.is_active, uname(u) AS person FROM appointments a JOIN users u ON u.id = a.lawyer_id
-      WHERE a.status = 'confirmed' AND a.reminded_at IS NULL AND a.start >= now() AND a.start::date <= $1::date`, [addDays(today, 1)]))
-    jobs.push({ table: "appointments", row: a, subject: "Appointment", detail: `With: ${a.name}\nPhone: ${a.phone}` });
+  for (const a of await all(`SELECT a.*, l.user_id, u.email, u.is_active, uname(u) AS person FROM appointments a
+      JOIN appointment_lawyers l ON l.appointment_id = a.id JOIN users u ON u.id = l.user_id
+      WHERE a.status = 'confirmed' AND l.reminded_at IS NULL AND a.start >= now() AND a.start::date <= $1::date`, [addDays(today, 1)]))
+    jobs.push({ done: "UPDATE appointment_lawyers SET reminded_at = $1 WHERE appointment_id = $2 AND user_id = $3", ids: [a.id, a.user_id], row: a, subject: "Appointment", detail: `With: ${a.name}\nPhone: ${a.phone}` });
   let sent = 0, failed = 0;
-  for (const { table, row, subject, detail } of jobs) {
+  for (const { done, ids, row, subject, detail } of jobs) {
     if (!row.email || !row.is_active) { log.error(`Not sent, no email address or inactive account: ${row.person} (${subject})`); failed++; continue; }
     try {
       await transport.sendMail({ from: config.DEFAULT_FROM_EMAIL, to: row.email, subject: `Reminder: ${subject}`,
@@ -34,7 +35,7 @@ export async function sendReminders({ transport, log = console } = {}) {
     } catch (ex) {
       log.error(`Could not send to ${row.email}: ${ex.message}`); failed++; continue;
     }
-    await q(`UPDATE ${table} SET reminded_at = $1 WHERE id = $2`, [now, row.id]);
+    await q(done, [now, ...ids]);
     sent++;
   }
   log.log(`${sent} sent, ${failed} not sent`);

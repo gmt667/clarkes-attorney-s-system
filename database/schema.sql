@@ -118,15 +118,22 @@ CREATE TABLE IF NOT EXISTS appointments (
   message varchar(4200) NOT NULL DEFAULT '',
   preferred date,
   client_id int REFERENCES clients,
-  lawyer_id int REFERENCES users,
   start timestamptz,
   minutes smallint NOT NULL DEFAULT 30 CHECK (minutes BETWEEN 10 AND 480),
   status varchar(10) NOT NULL DEFAULT 'confirmed',
   from_website boolean NOT NULL DEFAULT false,
-  reminded_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS appointments_start ON appointments (start);
+
+-- The lawyers taking each appointment: one or more. Each has their own morning reminder.
+CREATE TABLE IF NOT EXISTS appointment_lawyers (
+  appointment_id int NOT NULL REFERENCES appointments ON DELETE CASCADE,
+  user_id int NOT NULL REFERENCES users,
+  reminded_at timestamptz,
+  PRIMARY KEY (appointment_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS appointment_lawyers_user ON appointment_lawyers (user_id);
 
 CREATE TABLE IF NOT EXISTS invoices (
   id serial PRIMARY KEY,
@@ -257,3 +264,12 @@ CREATE TABLE IF NOT EXISTS site_pictures (
 -- Roles added later: intern, process server and logistics.
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
 ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('partner', 'admin', 'lawyer', 'secretary', 'accounts', 'intern', 'process', 'logistics'));
+
+-- Appointments used to have one lawyer, kept on the appointment itself. Moves them across once.
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'appointments' AND column_name = 'lawyer_id') THEN
+    INSERT INTO appointment_lawyers (appointment_id, user_id, reminded_at)
+      SELECT id, lawyer_id, reminded_at FROM appointments WHERE lawyer_id IS NOT NULL ON CONFLICT DO NOTHING;
+    ALTER TABLE appointments DROP COLUMN lawyer_id, DROP COLUMN reminded_at;
+  END IF;
+END $$;

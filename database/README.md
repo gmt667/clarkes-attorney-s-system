@@ -27,6 +27,7 @@ With Docker (`docker compose up`), a PostgreSQL server comes with the system and
 | `documents` | Letters and spreadsheets written in the system, and uploaded files (the files themselves are in `data/documents/`) |
 | `events` | Court dates, deadlines and meetings, with outcomes |
 | `appointments` | Appointments, including requests from the public booking page |
+| `appointment_lawyers` | The lawyers taking each appointment, one or more |
 | `invoices`, `invoice_lines`, `payments` | Invoices, their lines, and money received |
 | `invoice_view` | A view: each invoice with its total, amount paid and balance worked out |
 | `counters` | The last file and invoice number used each year, so numbers are never reused |
