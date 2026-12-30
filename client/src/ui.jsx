@@ -130,6 +130,24 @@ export function Agenda({ rows, showCase }) {
  * Renders form fields from a list of specs and keeps their values in one object.
  * spec: { name, label, type, options: [[value, label]] or [{id, name}], required, help, wide }
  */
+const EYE = "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z";
+
+/** A password box with an eye button that shows or hides what was typed. */
+function PasswordInput(props) {
+  const [shown, setShown] = useState(false);
+  const label = shown ? "Hide password" : "Show password";
+  return (
+    <div className="pw">
+      <input {...props} type={shown ? "text" : "password"} autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+      <button type="button" aria-label={label} title={label} aria-pressed={shown} onClick={() => setShown(!shown)}>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d={EYE} />{shown && <path d="M4 4l16 16" />}
+        </svg>
+      </button>
+    </div>
+  );
+}
+
 export function Fields({ spec, values, set, errors }) {
   const e = errors || {};
   return (
@@ -158,6 +176,7 @@ export function Fields({ spec, values, set, errors }) {
                 onChange={ev => set(f.name, ev.target.checked ? [...list, ov] : list.filter(x => x !== ov))} /> {ol}</label></div>;
             })}</fieldset>
           );
+          else if (type === "password") input = <PasswordInput id={id} value={v} onChange={ev => set(f.name, ev.target.value)} autoComplete={f.autoComplete} {...aria} />;
           else input = <input id={id} type={type === "datetime" ? "datetime-local" : type} step={f.step || (type === "number" ? "0.01" : undefined)}
             value={v} onChange={ev => set(f.name, ev.target.value)} autoComplete={f.autoComplete} {...aria} />;
           return (

@@ -39,6 +39,7 @@ dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14p
 .field label,legend{display:block;font-weight:600;font-size:.93rem;margin-bottom:4px;padding:0}.field small{display:block;color:var(--dim);margin-top:4px}.field small ul{margin:4px 0;padding-left:18px}
 input,select,textarea{font:inherit;width:100%;padding:8px 10px;border:1px solid var(--field);border-radius:6px;background:var(--card);color:inherit;min-height:42px}
 input[type=checkbox]{width:18px;height:18px;min-height:0;vertical-align:-3px;margin:0 8px 0 0}input[type=file]{padding:6px}
+.pw{position:relative}.pw input{padding-right:46px}.pw input::-ms-reveal{display:none}.pw button{position:absolute;top:0;bottom:0;right:0;width:44px;display:grid;place-items:center;padding:0;background:none;border:0;border-radius:6px;color:var(--dim);cursor:pointer}
 .bad input,.bad select,.bad textarea{border-color:var(--red)}.err,.errorlist{color:var(--red);font-size:.92rem;margin-top:4px}
 .tick{display:flex;flex-wrap:wrap;align-items:center}.tick label{order:2;margin:0}.tick small{order:3;width:100%}fieldset{border:0;padding:0;margin:0}fieldset div div{padding:4px 0}fieldset label{font-weight:400}
 .trap{position:absolute;left:-9999px}.sub{border-top:1px solid var(--line);padding-top:16px;margin-top:12px}
