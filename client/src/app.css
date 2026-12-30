@@ -184,3 +184,4 @@ main .link{color:var(--brand)}
 /* Email */
 .email textarea{min-height:260px}.email .add{margin:-4px 0 16px}.email-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:16px 0 0}.attached .link{margin-left:8px}
 .checks li{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;align-items:start}.checks .tag{justify-self:start}
+.errlog li{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px}.errlog span:last-child{overflow-wrap:anywhere;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.86rem}

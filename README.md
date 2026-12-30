@@ -80,7 +80,7 @@ Lists and records (a case, a client, an invoice and so on) say who used that pag
 
 ### IT support
 
-**IT support** looks after staff accounts, sign-in problems, the server and the website's pictures. Their Dashboard shows the last backup, free space, wrong sign-ins and who has signed in. They see no cases, clients, documents, dates, appointments or invoices, and only the account and website lines of the activity log. They cannot change a partner's or administrator's account or give those roles, and those people are told whenever IT adds an account, resets a password or turns off two-factor sign-in.
+**IT support** has full control of the firm and the system. It can do everything a partner can (cases, clients, invoices, documents, appointments), plus look after every staff account, make a backup, restart the system and read the error log from its Dashboard. The firm's own people cannot create, change or disable the IT account — it is set up only on the server — and it is kept off the firm's Staff list, but all of its actions appear in the activity log so a powerful account is always auditable.
 
 An account can also be added on the server: `npm run add-staff -- username role email "First" "Last"`. The temporary password goes into a private file in the home folder.
 

@@ -1,6 +1,7 @@
 // Dashboards (one for each role), search and conflict check.
 import { Link, useSearchParams, useNavigate } from "react-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { post } from "../api.js";
 import { ROLES } from "../../../shared/choices.js";
 import { localDate } from "../../../shared/time.js";
 import { PostPicture } from "./website.jsx";
@@ -155,7 +156,33 @@ function checks(s) {
     [s.system_email, "Reminders and password links by email", s.system_email ? "Yes" : "Not set up"],
   ];
 }
-// IT support: accounts, sign-in and the server. Nothing about cases or clients.
+function SystemActions() {
+  const [busy, setBusy] = useState("");
+  const [note, setNote] = useState(null);
+  const run = (what, msg, confirmText) => async () => {
+    if (confirmText && !confirm(confirmText)) return;
+    setBusy(what); setNote(null);
+    try { await post(`/system/${what}`); setNote(msg); } catch (e) { setNote(e.message); } finally { setBusy(""); }
+  };
+  return (
+    <section className="card"><h2>System actions</h2>
+      {note && <p className="msg success" role="status">{note}</p>}
+      <div className="acts">
+        <button className="btn quiet" type="button" disabled={busy} onClick={run("backup", "Backup started. It appears under “last backup” when it finishes.")}>{busy === "backup" ? "Starting…" : "Run a backup now"}</button>
+        <button className="btn quiet danger" type="button" disabled={busy} onClick={run("restart", "The system is restarting. Give it a few seconds, then reload.", "Restart the system now? People using it may see it pause for a few seconds.")}>Restart the system</button>
+      </div>
+      <p className="dim after">A backup saves the database and documents to the server. Copy the backups off the server as well.</p>
+    </section>
+  );
+}
+const ErrorLog = ({ errors }) => (
+  <section className="card"><h2>Recent errors</h2>
+    {errors?.length ? <ul className="plain errlog">{errors.map((e, i) => <li key={i}><span className="dim">{fmt(e.at, "j M, H:i")}</span><span>{e.message}</span></li>)}</ul>
+      : <p className="dim">No errors since the system last started. Good.</p>}
+  </section>
+);
+
+// IT support: full control of the firm and the system. The dashboard opens on the system; everything else is in the menu.
 function ITToday({ d }) {
   const s = d.system, no2 = s.staff.filter(x => !x.two_factor).length;
   return (
@@ -173,6 +200,7 @@ function ITToday({ d }) {
         <section className="card"><h2>About the system</h2><dl><div><dt>Version</dt><dd>{s.version || "Not known"}</dd></div><div><dt>Running since</dt><dd>{fmt(s.started, "j M Y, H:i")}</dd></div>
           <div><dt>Database</dt><dd>{size(s.database)}</dd></div><div><dt>Node.js</dt><dd>{s.node}</dd></div></dl></section>
       </div>
+      <div className="cols even"><SystemActions /><ErrorLog errors={s.errors} /></div>
       <div className="cols">
         <section className="card"><h2>Who has signed in</h2><div className="scroll"><table><thead><tr><th>Name</th><th>Role</th><th>Last sign-in</th><th>Two-factor</th></tr></thead>
           <tbody>{s.staff.map(x => <tr key={x.id}><td><Link to={`/staff/${x.id}`}>{x.name}</Link></td><td>{ROLES.find(r => r[0] === x.role)?.[1]}</td><td>{x.last_login ? fmt(x.last_login, "j M Y, H:i") : "Never"}</td><td>{x.two_factor ? "On" : "Off"}</td></tr>)}</tbody></table></div></section>

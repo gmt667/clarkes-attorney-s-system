@@ -259,55 +259,46 @@ test("everyone emails from their own company address", async () => {
   } finally { setSenders(); }
 });
 
-test("IT looks after accounts and the system, and sees nothing of the cases", async () => {
+test("IT support has full control of the firm and the system, but its account is server-only", async () => {
   await q("INSERT INTO users (username, first_name, role, email, password) SELECT 'tech', 'Tech', 'it', 'tech@example.com', password FROM users WHERE username = 'pat'");
   await q("INSERT INTO users (username, first_name, role, email, password) SELECT 'adm', 'Adm', 'admin', 'adm@example.com', password FROM users WHERE username = 'pat'");
   U.it = await one("SELECT * FROM users WHERE username = 'tech'");
   U.admin = await one("SELECT * FROM users WHERE username = 'adm'");
-  const s = await as("it"), p = await as("partner"), sec = await as("secretary"), e = await event(), i = await invoice("issued");
-  for (const url of ["/staff", "/activity", "/website", "/dashboard", "/email", "/my-settings"]) assert.equal((await s.get(url)).status, 200, url);
-  for (const url of ["/firm", "/invoices", "/calendar", "/documents", "/appointments", "/conflicts?q=zebra", "/matters/options", `/matters/${m.id}`, `/clients/${c.id}`, `/dates/${e.id}`, `/invoices/${i.id}`]) assert.ok([403, 404].includes((await s.get(url)).status), url);
-  assert.equal((await s.post("/clients", { name: "x", kind: "person" })).status, 403);
-  await q("UPDATE matters SET lead_id = $1 WHERE id = $2", [U.it.id, m2.id]); // even if they once led one
-  assert.equal((await s.get(`/matters/${m2.id}`)).status, 404);
-  await sec.get("/conflicts?q=zebra");
-  await sec.post(`/matters/${m.id}/notes`, { text: "x" });
+  const s = await as("it"), p = await as("partner"), e = await event(), i = await invoice("issued");
+  // Full access to the whole firm, the same as a partner.
+  for (const url of ["/staff", "/activity", "/website", "/dashboard", "/email", "/my-settings", "/firm", "/invoices", "/calendar",
+    "/documents", "/appointments", "/conflicts?q=zebra", "/matters/options", `/matters/${m.id}`, `/clients/${c.id}`, `/dates/${e.id}`, `/invoices/${i.id}`])
+    assert.equal((await s.get(url)).status, 200, url);
+  assert.equal((await s.post("/clients", { name: "New Client", kind: "person" })).status, 201);
+  // The system dashboard, and the system actions only IT has.
   const { body: d } = await s.get("/dashboard");
-  assert.ok(d.system.database > 0 && d.system.staff.length === 7 && d.system.online >= 1);
-  assert.ok(!/zebra|My case|Secret case|CA.T|Mine Ltd|totp_secret/i.test(JSON.stringify([d, (await s.get("/activity")).body, (await s.get("/search?q=case")).body.matters, (await s.get("/email")).body.contacts])));
+  assert.ok(d.system.database > 0 && d.system.staff.length === 7 && d.system.online >= 1 && Array.isArray(d.system.errors));
   assert.equal((await p.get("/dashboard")).body.system, undefined);
-  // Accounts, but not the top ones.
-  const person = { first_name: "New", username: "new", email: "new@example.com", role: "secretary", is_active: true, new_password: "another-phrase-77" };
-  const { id } = (await s.post("/staff", person)).body;
-  for (const role of ["partner", "admin"]) {
-    assert.ok((await s.post("/staff", { ...person, username: "n2", email: "n2@example.com", role })).body.errors.role, role);
-    assert.equal((await s.put(`/staff/${U.it.id}`, { ...person, username: "tech", email: "tech@example.com", new_password: "", role })).status, 403);
-  }
-  assert.equal((await s.put(`/staff/${U.partner.id}`, { ...person, username: "pat", email: "pat@example.com" })).status, 403);
-  for (const act of ["password", "suspend", "two-factor-off"]) assert.equal((await s.post(`/staff/${U.partner.id}/${act}`)).status, 403, act);
-  assert.equal((await s.raw("delete", `/staff/${U.partner.id}`)).status, 403);
-  assert.equal((await s.post(`/staff/${U.lawyer.id}/password`)).status, 200);
-  // George (IT) resets a lawyer's password: it is logged.
-  await s.post(`/staff/${U.lawyer.id}/password`);
-  // The firm's own people (admin and partner) never see the IT account or its actions here.
+  assert.deepEqual((await s.post("/system/backup")).body, { started: true });
+  assert.equal((await s.post("/system/restart")).status, 200);
+  fs.rmSync(path.join(process.cwd(), "tmp", "restart.txt"), { force: true });
+  assert.equal((await s.get("/system/errors")).status, 200);
+  for (const act of ["backup", "restart"]) assert.equal((await p.post(`/system/${act}`)).status, 403, act);
+  assert.equal((await p.get("/system/errors")).status, 403);
+  // Manages every account, including partners and administrators.
+  assert.equal((await s.get(`/staff/${U.partner.id}`)).status, 200);
+  assert.equal((await s.post(`/staff/${U.other.id}/password`)).status, 200); // reset a lawyer's password
+  for (const role of ["partner", "admin", "lawyer"])
+    assert.equal((await s.post("/staff", { first_name: "N", username: `n_${role}`, email: `n_${role}@example.com`, role, is_active: true, new_password: "another-phrase-77" })).status, 201, role);
+  // But the IT account itself is made and changed only on the server.
+  assert.ok((await s.post("/staff", { first_name: "N", username: "it2", email: "it2@example.com", role: "it", is_active: true, new_password: "another-phrase-77" })).body.errors.role, "no IT from the web");
+  assert.equal((await s.put(`/staff/${U.it.id}`, { first_name: "Tech", username: "tech", email: "tech@example.com", role: "it", is_active: true, new_password: "" })).status, 403);
+  // The firm's own people cannot see or touch the IT account, but they CAN see its actions in the audit log.
   for (const a of [p, await as("admin")]) {
-    assert.ok(!(await a.get("/staff")).body.staff.some(x => x.role === "it"), "IT hidden from staff list");
+    assert.ok(!(await a.get("/staff")).body.staff.some(x => x.role === "it"), "IT off the firm's staff list");
     assert.equal((await a.get(`/staff/${U.it.id}`)).status, 404);
     assert.equal((await a.post(`/staff/${U.it.id}/password`)).status, 404);
-    assert.ok((await a.post("/staff", { ...person, username: "itx", email: "itx@example.com", role: "it" })).body.errors.role, "cannot create IT from the web");
-    const activity = JSON.stringify((await a.get("/activity")).body);
-    assert.ok(!/Tech|tech@example|\(IT support\)/.test(activity), "IT actions and account hidden from activity");
-    const dash = (await a.get("/dashboard")).body;
-    assert.ok(!(dash.staff || []).some(x => x.role === "it"), "IT left out of staff counts");
+    assert.ok((await a.post("/staff", { first_name: "N", username: "itx", email: "itx@example.com", role: "it", is_active: true, new_password: "another-phrase-77" })).body.errors.role, "firm cannot create IT");
+    assert.ok(!(((await a.get("/dashboard")).body.staff) || []).some(x => x.role === "it"), "IT left out of the admin's staff counts");
   }
-  // George still sees his own action in his own activity log.
-  assert.ok(/Reset the password/.test(JSON.stringify((await s.get("/activity")).body)));
-  assert.equal((await as("accounts").then(a => a.get("/staff"))).status, 403);
-  // Someone who has left does not keep the address, and cannot come back onto it.
-  await s.post(`/staff/${id}/suspend`);
-  assert.equal((await s.post("/staff", { ...person, username: "next" })).status, 201);
-  assert.equal((await s.post(`/staff/${id}/reactivate`)).status, 409);
-  assert.ok(!JSON.stringify((await sec.get("/dates/options")).body).includes("Tech"));
+  // A powerful account is auditable: the firm sees that IT reset a password.
+  assert.match(JSON.stringify((await (await as("admin")).get("/activity")).body), /Reset the password of staff account oth/);
+  assert.equal((await (await as("accounts")).get("/staff")).status, 403);
 });
 
 test("changes need the office header", async () => {

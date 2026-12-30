@@ -32,25 +32,27 @@ export const values = choices => choices.map(c => c[0]);
 
 // What each role may do. Routes and pages ask these, never the role itself.
 export function abilities(role) {
-  // The administrator does everything a partner does, but is not a lawyer: see lawyerOptions in server/access.js.
   const legal = ["partner", "admin", "lawyer", "secretary"].includes(role);
+  // Full access to the firm: partners, administrators and IT support. A partner is a lawyer; the administrator and IT are not,
+  // so they are not offered as a case's lead lawyer (see lawyerOptions in server/access.js). IT also runs the system itself.
+  const full = ["partner", "admin", "it"].includes(role);
   return {
-    administers: ["partner", "admin"].includes(role),
-    managesStaff: ["partner", "admin", "it"].includes(role), // IT not for partners and administrators: see mayManage in server/routes/admin.js
-    runsSystem: role === "it",
-    noCases: ["process", "logistics", "it"].includes(role), // no case files, clients or documents
-    seesAllMatters: ["partner", "admin", "secretary", "accounts"].includes(role),
-    tasksOnly: ["process", "logistics"].includes(role), // sees only the tasks given to them: no cases, clients or documents
-    seesCaseWork: legal || role === "intern", // notes, documents, dates; an intern only on cases they are added to
-    editsCases: legal,
-    managesClients: legal || role === "accounts",
-    seesDates: !["accounts", "it"].includes(role),
-    managesDates: legal, // others can only record the outcome of what is assigned to them
-    usesDocuments: !["process", "logistics", "it"].includes(role),
-    seesInvoices: ["partner", "admin", "lawyer", "accounts"].includes(role),
-    managesInvoices: ["partner", "admin", "accounts"].includes(role),
-    seesAppointments: legal,
-    postsToWebsite: ["partner", "admin", "secretary", "it"].includes(role),
+    administers: full, // staff accounts, firm settings and the activity log
+    managesStaff: full,
+    runsSystem: role === "it", // the system dashboard and system actions (backup, restart)
+    noCases: ["process", "logistics"].includes(role), // no case files, clients or documents
+    seesAllMatters: full || ["secretary", "accounts"].includes(role),
+    tasksOnly: ["process", "logistics"].includes(role),
+    seesCaseWork: full || legal || role === "intern",
+    editsCases: full || legal,
+    managesClients: full || legal || role === "accounts",
+    seesDates: role !== "accounts",
+    managesDates: full || legal,
+    usesDocuments: !["process", "logistics"].includes(role),
+    seesInvoices: full || ["lawyer", "accounts"].includes(role),
+    managesInvoices: full || role === "accounts",
+    seesAppointments: full || legal,
+    postsToWebsite: full || role === "secretary",
   };
 }
 

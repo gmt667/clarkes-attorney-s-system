@@ -27,7 +27,7 @@ export function StaffList() {
         <div><dt>Accounts</dt><dd>Clients, basic case details, invoices and payments. No notes, documents or dates.</dd></div>
         <div><dt>Intern</dt><dd>Only the cases a lawyer adds them to, on the case's Edit page. Reads those cases, adds notes and documents, and records the outcome of dates assigned to them. Cannot open or edit cases, or see invoices or appointments.</dd></div>
         <div><dt>Process server</dt><dd>Only the tasks given to them, with the case name, place and time. Records who received the papers. No case files, clients or documents.</dd></div>
-        {user.can.runsSystem && <div><dt>IT support</dt><dd>Staff accounts, sign-in problems, backups and the server, website pictures and posters. No cases, clients, documents, dates, appointments or invoices. Set up on the server, not from these pages.</dd></div>}
+        {user.can.runsSystem && <div><dt>IT support (you)</dt><dd>Full control of the firm and the system: everything a partner can do, plus staff accounts, backups, restart and the error log. Set up on the server, not from these pages, and the firm cannot change or disable it.</dd></div>}
         <div><dt>Logistics</dt><dd>Only the deliveries and errands given to them. Sees the file number, not whose case it is. No case files, clients or documents.</dd></div>
       </dl></section>
     </>

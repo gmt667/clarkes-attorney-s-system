@@ -28,15 +28,15 @@ export function eventVis(u, P) {
 /** For invoices; the query must join matters as `m`. */
 export const invoiceVis = (u, P) => (u.can.seesInvoices ? matterVis(u, "m", P) : "FALSE");
 export function apptVis(u, a, P) {
-  if (["partner", "admin", "secretary"].includes(u.role)) return "TRUE";
+  if (u.can.administers || u.role === "secretary") return "TRUE";
   return u.role === "lawyer" ? `EXISTS (SELECT 1 FROM appointment_lawyers v WHERE v.appointment_id = ${a}.id AND v.user_id = ${P(u.id)})` : "FALSE";
 }
 
 /** For the activity log as `a`. It names clients, cases and documents, so IT reads only the lines about accounts, sign-in and the
  *  website, and their own. Listed by what is allowed: a new kind of line stays hidden from IT until it is added here. */
 export function activityVis(u, P) {
-  // IT is the outside hosting account: the firm's own people never see its actions, nor the line that created it.
-  if (u.can.administers) return "((a.user_id IS NULL AND a.action NOT LIKE '%(IT support)%') OR u.role <> 'it')";
+  // Full-access people (partners, administrators, IT) see the whole log, so a powerful account's actions can always be audited.
+  if (u.can.administers) return "TRUE";
   return `(a.user_id = ${P(u.id)} OR a.action ~ '^((Added|Edited|Suspended|Reactivated|Deleted) staff account |Reset the password of |Turned (on|off) |Signed (in with|out) |Changed own |Chose own username |Reset own password|Asked for a password reset|(Posted|Changed|Removed) the picture )')`;
 }
 

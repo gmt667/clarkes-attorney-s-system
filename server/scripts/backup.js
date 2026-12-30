@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import os from "node:os";
 import { config, requireConfig, ROOT } from "../config.js";
 
 function findPgDump() {
@@ -17,7 +18,9 @@ function findPgDump() {
 
 requireConfig();
 const stamp = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 19);
-const out = path.join(ROOT, "backups", `backup-${stamp}`);
+// The same place the IT dashboard reads for "last backup", so a backup run from there shows up at once.
+const base = config.BACKUP_DIR || path.join(os.homedir(), "backups", "system");
+const out = path.join(base, `backup-${stamp}`);
 fs.mkdirSync(out, { recursive: true });
 try {
   execFileSync(findPgDump(), ["--dbname", config.DATABASE_URL, "--format", "custom", "--file", path.join(out, "office.dump")], { stdio: "inherit" });

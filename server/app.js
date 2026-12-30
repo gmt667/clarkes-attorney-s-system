@@ -19,6 +19,8 @@ import notices from "./notices.js";
 import visits from "./visits.js";
 import twoFactor from "./twofactor.js";
 import settings from "./settings.js";
+import systemRoutes from "./routes/system.js";
+import { noteError } from "./system.js";
 
 // Inline style attributes are allowed for text alignment in letters (the editor sets them); scripts stay locked to this site.
 const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'self'; object-src 'none'";
@@ -57,11 +59,13 @@ export function createApp() {
   api.use(events);
   api.use(appointments);
   api.use("/invoices", invoices);
+  api.use("/system", systemRoutes);
   api.use(admin);
   api.use((req, res, next) => next(new HttpError(404, "Not found.")));
   api.use((err, req, res, next) => {
     if (err instanceof HttpError) return res.status(err.status).json({ error: err.message, ...err.extra });
     if (err.type === "entity.parse.failed") return res.status(400).json({ error: "Bad request." });
+    noteError(err);
     console.error(err);
     res.status(500).json({ error: "Something went wrong. Try again, and if it keeps happening tell a partner." });
   });

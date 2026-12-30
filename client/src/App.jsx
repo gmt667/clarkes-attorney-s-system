@@ -113,8 +113,7 @@ const MENUS = {
   logistics: [[null, [["/", "My tasks"], ["/email", "Email"], ["/calendar", "Calendar"]]]],
   it: [
     [null, [["/", "Dashboard"], ["/email", "Email"]]],
-    ["Accounts", [["/staff", "Staff"], ["/activity", "Activity log"]]],
-    ["Website", [["/website-pictures", "Website pictures"], ["/posters", "Posters"]]],
+    ...OFFICE_MENU.slice(1),
   ],
   accounts: [
     [null, [["/", "Dashboard"], ["/email", "Email"]]],
