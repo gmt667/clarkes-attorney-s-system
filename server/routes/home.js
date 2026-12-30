@@ -48,21 +48,21 @@ r.get("/dashboard", async (req, res) => {
         (SELECT COUNT(*) FROM matters WHERE opened >= $1::date) AS new_cases,
         (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE date >= $1::date) AS paid_month,
         (SELECT COUNT(*) FROM invoices WHERE status = 'draft') AS drafts,
-        (SELECT COUNT(*) FROM users WHERE is_active) AS staff`, [month]);
+        (SELECT COUNT(*) FROM users WHERE is_active AND role <> 'it') AS staff`, [month]);
   }
   if (u.can.managesStaff) {
     // Forgotten passwords that could not be emailed or texted: a partner calls the person and sets a temporary one.
     out.reset_requests = await all(`SELECT DISTINCT ON (u.id) u.id, uname(u) AS name, u.phone, u.email, p.created_at
       FROM password_resets p JOIN users u ON u.id = p.user_id
-      WHERE p.sent_by = '' AND p.used_at IS NULL AND p.created_at > now() - interval '3 days' AND u.is_active
+      WHERE p.sent_by = '' AND p.used_at IS NULL AND p.created_at > now() - interval '3 days' AND u.is_active AND (u.role <> 'it' OR ${u.can.runsSystem})
       ORDER BY u.id, p.created_at DESC`);
     P = params();
     out.activity = await all(`SELECT a.at, a.action, uname(u) AS who FROM audit_log a LEFT JOIN users u ON u.id = a.user_id WHERE ${activityVis(u, P)} ORDER BY a.id DESC LIMIT 8`, P.values);
   }
   if (u.can.runsSystem) out.system = await systemReport();
   if (u.role === "admin") {
-    out.staff = await all("SELECT role, COUNT(*) AS n FROM users WHERE is_active GROUP BY role");
-    out.not_signed_in = await all("SELECT id, uname(u) AS name FROM users u WHERE is_active AND last_login IS NULL ORDER BY first_name, last_name, username");
+    out.staff = await all("SELECT role, COUNT(*) AS n FROM users WHERE is_active AND role <> 'it' GROUP BY role");
+    out.not_signed_in = await all("SELECT id, uname(u) AS name FROM users u WHERE is_active AND last_login IS NULL AND role <> 'it' ORDER BY first_name, last_name, username");
   }
   if (u.role === "intern") {
     P = params();

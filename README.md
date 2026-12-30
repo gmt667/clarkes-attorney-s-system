@@ -84,6 +84,8 @@ Lists and records (a case, a client, an invoice and so on) say who used that pag
 
 An account can also be added on the server: `npm run add-staff -- username role email "First" "Last"`. The temporary password goes into a private file in the home folder.
 
+The IT support account is kept separate from the firm: it is created and changed only on the server (never from the Staff page), and it does not appear in the firm's Staff list, dashboard counts or activity log. This fits an outside hosting provider who looks after the system but is not a member of the firm.
+
 ### Forgot password
 
 The sign-in page has **Forgot your password?** The person types their username, company email or phone number.

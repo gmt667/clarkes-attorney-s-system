@@ -3,7 +3,6 @@ import express from "express";
 import { all, one, q, tx, params, paged, log } from "../db.js";
 import { Form, HttpError, Invalid, notFound, toId } from "../check.js";
 import { activityVis, allow } from "../access.js";
-import { tell } from "../notices.js";
 import { hashPassword, passwordProblems, tempPassword } from "../auth.js";
 import { turnOff } from "../twofactor.js";
 import { config } from "../config.js";
@@ -14,27 +13,27 @@ export default r;
 const admin = allow("administers"), staffAdmin = allow("managesStaff");
 
 const TOP = ["partner", "admin"];
-/** IT looks after everyone's account except those of partners and administrators, who can open every case. */
+// IT is the outside hosting account. It is made and changed only on the server (npm run add-staff), never through these pages,
+// and the firm's own people (partners and administrators) do not see it here. So no role may manage an 'it' account from the web.
+const webManaged = role => role !== "it";
+/** Each side looks after the accounts it should: IT not the firm's leaders, the firm not IT. */
 function mayManage(me, role) {
+  if (!webManaged(role)) throw new HttpError(403, "This account is looked after on the server, not from here.");
   if (!me.can.administers && TOP.includes(role)) throw new HttpError(403, "Only an administrator or partner can change this account.");
 }
-/** When IT adds an account or opens one up, the administrators and partners are told, so it never happens unseen. */
-async function tellTop(me, title, id) {
-  if (me.can.administers) return;
-  const people = await all("SELECT id FROM users WHERE is_active AND role IN ('partner', 'admin')");
-  await tell(people.map(p => p.id), { key: `it:${id}:${Date.now()}`, title, body: `By ${me.name}`, url: `/staff/${id}` });
-}
+/** The accounts this person may see on the Staff page and in the activity log. IT accounts are left out for everyone here. */
+const visibleStaff = () => "role <> 'it'";
 
 const STAFF = "SELECT id, username, first_name, last_name, email, phone, role, is_active, must_change_password, last_login, totp_secret IS NOT NULL AS two_factor, uname(u) AS name FROM users u";
 const staffOut = s => ({ ...s, role_label: label(ROLES, s.role) });
 
 r.get("/staff", staffAdmin, async (req, res) => {
-  res.json({ staff: (await all(`${STAFF} ORDER BY is_active DESC, first_name, last_name, username`)).map(staffOut) });
+  res.json({ staff: (await all(`${STAFF} WHERE ${visibleStaff()} ORDER BY is_active DESC, first_name, last_name, username`)).map(staffOut) });
 });
 
 async function staffById(rawId) {
   const id = toId(rawId);
-  const s = id && (await one(`${STAFF} WHERE id = $1`, [id]));
+  const s = id && (await one(`${STAFF} WHERE id = $1 AND ${visibleStaff()}`, [id]));
   if (!s) throw notFound();
   return s;
 }
@@ -66,7 +65,6 @@ r.post("/staff/:id/password", staffAdmin, async (req, res) => {
   await q("UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL", [s.id]);
   await q("DELETE FROM login_failures WHERE username = $1", [s.username]); // also lifts a sign-in lock
   await log(req.user.id, `Reset the password of staff account ${s.username}`);
-  await tellTop(req.user, `Password reset for ${s.name}`, s.id);
   res.json({ staff: staffOut(s), password: pw });
 });
 
@@ -77,7 +75,6 @@ r.post("/staff/:id/two-factor-off", staffAdmin, async (req, res) => {
   if (s.id === req.user.id) throw new HttpError(400, "Turn off your own from Two-factor sign-in in your menu.");
   await turnOff(s.id);
   await log(req.user.id, `Turned off two-factor sign-in for staff account ${s.username}`);
-  await tellTop(req.user, `Two-factor sign-in turned off for ${s.name}`, s.id);
   res.json({ message: `${s.name} can now sign in with only the password. Ask them to turn two-factor sign-in on again.` });
 });
 
@@ -126,7 +123,9 @@ async function saveStaff(req, existing) {
   else if (username && (await one("SELECT 1 FROM users WHERE username = $1 AND id <> $2", [username, existing?.id || 0])))
     f.err("username", "That username is taken.");
   f.choice("role", ROLES, { def: "lawyer" });
-  if (!me.can.administers && TOP.includes(f.data.role)) f.err("role", "Only an administrator or partner can give this role.");
+  if (!webManaged(f.data.role)) f.err("role", "The IT support account is set up on the server, not from here.");
+  else if (!me.can.administers && TOP.includes(f.data.role)) f.err("role", "Only an administrator or partner can give this role.");
+  if (existing && !webManaged(existing.role)) throw new HttpError(403, "This account is looked after on the server, not from here.");
   // Every account uses the person's company email, so reminders reach them and nobody signs up with a private address.
   const email = f.email("email").toLowerCase();
   f.data.email = email;
@@ -160,7 +159,6 @@ async function saveStaff(req, existing) {
     id = (await one(`INSERT INTO users (${sets.join(", ")}, password, must_change_password) VALUES (${vals.map((_, i) => `$${i + 1}`).join(", ")}, true) RETURNING id`, vals)).id;
   }
   await log(me.id, `${existing ? "Edited" : "Added"} staff account ${d.username} (${label(ROLES, d.role)})`);
-  if (!existing || pw || existing.role !== d.role) await tellTop(me, existing ? `Staff account changed: ${d.username}` : `New staff account: ${d.username}, ${label(ROLES, d.role)}`, id);
   // Changing your own password here signs you out, as it would on any other device.
   return { id, relogin: Boolean(pw && existing && existing.id === me.id) };
 }

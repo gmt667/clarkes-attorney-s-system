@@ -18,7 +18,7 @@ const RECORDS = {
   invoices: (u, P) => `invoices i JOIN matters m ON m.id = i.matter_id WHERE ${invoiceVis(u, P)} AND i.id = `,
   // As in routes/docs.js: a document on a case follows the case, one on no case is for all who use documents
   documents: (u, P) => `documents d LEFT JOIN matters m ON m.id = d.matter_id WHERE ${u.can.usesDocuments} AND (d.matter_id IS NULL OR (${u.can.seesCaseWork} AND ${matterVis(u, "m", P)})) AND d.id = `,
-  staff: u => `users u WHERE ${u.can.managesStaff} AND u.id = `,
+  staff: u => `users u WHERE ${u.can.managesStaff} AND ${u.can.runsSystem ? "TRUE" : "u.role <> 'it'"} AND u.id = `,
 };
 
 /** The page's own address if this person may open it. Editing counts as the same page. */
