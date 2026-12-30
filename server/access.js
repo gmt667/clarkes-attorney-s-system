@@ -10,16 +10,21 @@ export const allow = ability => (req, res, next) => (req.user.can[ability] ? nex
 
 // Each returns an SQL condition. P collects the parameters (see params in db.js).
 export function matterVis(u, a, P) {
+  if (u.can.tasksOnly) return "FALSE";
   if (u.can.seesAllMatters) return "TRUE";
   const id = P(u.id);
   return `(${a}.lead_id = ${id} OR EXISTS (SELECT 1 FROM matter_team t WHERE t.matter_id = ${a}.id AND t.user_id = ${id}))`;
 }
 export function clientVis(u, a, P) {
+  if (u.can.tasksOnly) return "FALSE";
   if (u.can.seesAllMatters) return "TRUE";
   return `(${a}.created_by = ${P(u.id)} OR EXISTS (SELECT 1 FROM matters vm WHERE vm.client_id = ${a}.id AND ${matterVis(u, "vm", P)}))`;
 }
-/** For events; the query must join matters as `m`. */
-export const eventVis = (u, P) => (u.can.seesCaseWork ? matterVis(u, "m", P) : "FALSE");
+/** For events as `e`; the query must join matters as `m`. */
+export function eventVis(u, P) {
+  if (u.can.tasksOnly) return `e.assigned_to = ${P(u.id)}`;
+  return u.can.seesCaseWork ? matterVis(u, "m", P) : "FALSE";
+}
 /** For invoices; the query must join matters as `m`. */
 export const invoiceVis = (u, P) => (u.can.seesInvoices ? matterVis(u, "m", P) : "FALSE");
 export function apptVis(u, a, P) {
@@ -37,6 +42,8 @@ export const EVENT_ROW = `SELECT e.*, m.number AS matter_number, m.title AS matt
 
 export const matterOut = m => ({ ...m, area_label: label(AREAS, m.area), status_label: label(MATTER_STATUS, m.status) });
 export const eventOut = e => ({ ...e, kind_label: label(EVENT_KINDS, e.kind), overdue: !e.done && new Date(e.start) < new Date() });
+/** What this person may read of a date. Logistics get the file number but not whose case it is. */
+export const eventFor = (u, e) => ({ ...eventOut(e), matter_title: u.role === "logistics" ? "" : e.matter_title });
 export const apptOut = a => ({ ...a, area_label: label(AREAS, a.area), status_label: label(APPT_STATUS, a.status) });
 
 /** [css class, label] for an invoice, from its status, balance and due date. */
@@ -57,7 +64,7 @@ export const lawyerOptions = (current, onlyId) =>
        ORDER BY first_name, last_name, username`);
 export const teamOptions = current => {
   const ids = (current || []).map(Number).filter(Boolean);
-  return all(`SELECT id, uname(u) AS name FROM users u WHERE (is_active AND role IN ('lawyer', 'partner'))${ids.length ? ` OR id IN (${ids.join(",")})` : ""}
+  return all(`SELECT id, uname(u) AS name FROM users u WHERE (is_active AND role IN ('lawyer', 'partner', 'intern'))${ids.length ? ` OR id IN (${ids.join(",")})` : ""}
        ORDER BY first_name, last_name, username`);
 };
 export const peopleOptions = current =>

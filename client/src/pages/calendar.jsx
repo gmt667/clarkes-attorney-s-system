@@ -5,18 +5,19 @@ import { EVENT_KINDS } from "../../../shared/choices.js";
 import { toLocalInput } from "../../../shared/time.js";
 
 export function Calendar() {
+  const u = useUser();
   const [params] = useSearchParams();
   const state = useLoad(`/calendar?month=${params.get("month") || ""}`);
   return (
     <Loaded state={state}>{d => (
       <>
         <Head title={fmt(d.first, "F Y")}>
-          <Link className="btn" to="/dates/new">Add a date</Link>
+          {u.can.managesDates && <Link className="btn" to="/dates/new">Add a date</Link>}
           <Link className="btn quiet" to={`?month=${d.prev}`}>Previous</Link>
           <Link className="btn quiet" to="/calendar">This month</Link>
           <Link className="btn quiet" to={`?month=${d.next}`}>Next</Link>
         </Head>
-        <ul className="key"><li className="k-court">Court date</li><li className="k-deadline">Deadline</li><li className="k-meeting">Meeting or task</li><li className="k-appointment">Appointment</li></ul>
+        <ul className="key"><li className="k-court">Court date</li><li className="k-deadline">Deadline</li><li className="k-meeting">Meeting or task</li><li className="k-service">Serving papers or delivery</li>{u.can.seesAppointments && <li className="k-appointment">Appointment</li>}</ul>
         <table className="month">
           <thead><tr>{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(x => <th key={x}>{x}</th>)}</tr></thead>
           <tbody>{d.weeks.map((w, i) => (
@@ -35,20 +36,21 @@ export function Calendar() {
 
 export function EventDetail() {
   const { id } = useParams();
+  const u = useUser();
   const state = useLoad(`/dates/${id}`);
   return (
     <Loaded state={state}>{({ event: e }) => (
       <>
-        <Head title={e.title}>{!e.done && <Link className="btn quiet" to={`/dates/${e.id}/edit`}>Edit</Link>}</Head>
+        <Head title={e.title}>{!e.done && u.can.managesDates && <Link className="btn quiet" to={`/dates/${e.id}/edit`}>Edit</Link>}</Head>
         <section className="card"><dl>
           <div><dt>When</dt><dd>{fmt(e.start, "l j F Y, H:i")}</dd></div>
           <div><dt>Type</dt><dd>{e.kind_label}</dd></div>
-          <div><dt>Case</dt><dd><Link to={`/cases/${e.matter_id}`}>{e.matter_number} {e.matter_title}</Link></dd></div>
+          <div><dt>Case</dt><dd>{u.can.seesCaseWork ? <Link to={`/cases/${e.matter_id}`}>{e.matter_number} {e.matter_title}</Link> : `${e.matter_number} ${e.matter_title}`}</dd></div>
           <div><dt>Place</dt><dd>{e.place || "Not given"}</dd></div>
           <div><dt>Person responsible</dt><dd>{e.assigned_name}</dd></div>
           <div><dt>Email reminder</dt><dd>{e.reminded_at ? `Sent ${fmt(e.reminded_at, "j M Y")}` : `${e.remind_days} day${e.remind_days === 1 ? "" : "s"} before`}</dd></div>
         </dl></section>
-        {e.done ? <section className="card"><h2>Outcome</h2><p>{lines(e.outcome)}</p></section> : <Outcome event={e} />}
+        {e.done ? <section className="card"><h2>Outcome</h2><p>{lines(e.outcome)}</p></section> : (u.can.managesDates || e.assigned_to === u.id) && <Outcome event={e} />}
       </>
     )}</Loaded>
   );
@@ -56,17 +58,20 @@ export function EventDetail() {
 
 function Outcome({ event }) {
   const go = useGo();
+  const u = useUser();
+  const again = ["service", "errand"].includes(event.kind);
   const form = useForm({ outcome: "", next_start: "" });
   const submit = e => form.submit(e, async v => {
     const r = await post(`/dates/${event.id}/outcome`, v);
     if (r.next) go(`/dates/${r.next}`, "Outcome recorded. The next date is in the calendar.");
-    else go(`/cases/${r.matter}`, "Outcome recorded.");
+    else go(u.can.seesCaseWork ? `/cases/${r.matter}` : "/", "Outcome recorded.");
   });
   return (
     <form className="card" onSubmit={submit} noValidate><h2>Record the outcome</h2>
       <Fields values={form.values} set={form.set} errors={form.errors} spec={[
-        { name: "outcome", label: "What happened?", type: "textarea", required: true },
-        { name: "next_start", label: "Next date, if adjourned", type: "datetime" },
+        { name: "outcome", label: "What happened?", type: "textarea", required: true,
+          help: event.kind === "service" ? "Who received the papers, where, and at what time. If nobody took them, say why." : event.kind === "errand" ? "Who received it, and at what time." : undefined },
+        { name: "next_start", label: again ? "Next date, if you must try again" : "Next date, if adjourned", type: "datetime" },
       ]} />
       <div className="acts"><button className="btn" disabled={form.busy}>Save outcome</button></div>
     </form>

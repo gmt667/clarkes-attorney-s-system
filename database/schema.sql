@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS users (
   last_name varchar(150) NOT NULL DEFAULT '',
   email varchar(254) NOT NULL DEFAULT '',
   phone varchar(30) NOT NULL DEFAULT '',
-  role varchar(12) NOT NULL DEFAULT 'lawyer' CHECK (role IN ('partner', 'lawyer', 'secretary', 'accounts')),
+  role varchar(12) NOT NULL DEFAULT 'lawyer' CHECK (role IN ('partner', 'lawyer', 'secretary', 'accounts', 'intern', 'process', 'logistics')),
   is_active boolean NOT NULL DEFAULT true,
   must_change_password boolean NOT NULL DEFAULT false,
   last_login timestamptz,
@@ -253,3 +253,7 @@ CREATE TABLE IF NOT EXISTS site_pictures (
   posted_by int REFERENCES users,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Roles added later: intern, process server and logistics.
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('partner', 'lawyer', 'secretary', 'accounts', 'intern', 'process', 'logistics'));

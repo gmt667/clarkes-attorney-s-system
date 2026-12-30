@@ -49,6 +49,11 @@ If it is lost before then, another partner can use **Reset password** on the Sta
    and give it to the person. The temporary password is not shown again.
 3. The person signs in, keeps the username or chooses their own, chooses their own password, and their Dashboard opens.
 
+### Interns, process servers and logistics
+
+- **Intern**: add them on a case's **Edit** page. They see only those cases.
+- **Process server** and **Logistics**: add a date on the case, choose **Serving papers** or **Delivery or errand**, and pick them as the person responsible. They see only their own tasks, record what happened, and the lead lawyer is told. Logistics do not see whose case it is, so do not put a client's name in the title of an errand.
+
 ### Forgot password
 
 The sign-in page has **Forgot your password?** The person types their username, company email or phone number.

@@ -2,7 +2,7 @@
 import express from "express";
 import { all, one, params, like, log } from "../db.js";
 import { allow, matterVis, clientVis, eventVis, invoiceVis, apptVis, MATTER_ROW, INVOICE_ROW, EVENT_ROW,
-  matterOut, eventOut, invoiceOut, apptOut } from "../access.js";
+  matterOut, eventFor, invoiceOut, apptOut } from "../access.js";
 import { localDate } from "../../shared/time.js";
 
 const r = express.Router();
@@ -12,9 +12,9 @@ r.get("/dashboard", async (req, res) => {
   const u = req.user, today = localDate(), out = { today };
   let P = params();
   out.open_matters = (await one(`SELECT COUNT(*) AS n FROM matters m WHERE m.status = 'open' AND ${matterVis(u, "m", P)}`, P.values)).n;
-  if (u.can.seesCaseWork) {
+  if (u.can.seesDates) {
     P = params();
-    const ev = (await all(`${EVENT_ROW} WHERE NOT e.done AND e.start < now() + interval '14 days' AND ${eventVis(u, P)} ORDER BY e.start`, P.values)).map(eventOut);
+    const ev = (await all(`${EVENT_ROW} WHERE NOT e.done AND e.start < now() + interval '14 days' AND ${eventVis(u, P)} ORDER BY e.start`, P.values)).map(e => eventFor(u, e));
     out.overdue = ev.filter(e => e.overdue);
     out.coming = ev.filter(e => !e.overdue);
   } else out.overdue = out.coming = [];
@@ -55,9 +55,13 @@ r.get("/dashboard", async (req, res) => {
       ORDER BY u.id, p.created_at DESC`);
     out.activity = await all("SELECT a.at, a.action, uname(u) AS who FROM audit_log a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.id DESC LIMIT 8");
   }
-  if (u.role === "lawyer") {
+  if (["lawyer", "intern"].includes(u.role)) {
     P = params();
     out.my_matters = (await all(`${MATTER_ROW} WHERE m.status = 'open' AND ${matterVis(u, "m", P)} ORDER BY m.id DESC LIMIT 10`, P.values)).map(matterOut);
+  }
+  if (u.can.tasksOnly) {
+    P = params();
+    out.done = (await all(`${EVENT_ROW} WHERE e.done AND e.start > now() - interval '30 days' AND ${eventVis(u, P)} ORDER BY e.start DESC LIMIT 15`, P.values)).map(e => eventFor(u, e));
   }
   if (u.role === "secretary") {
     out.week = (await all(`SELECT a.*, uname(l) AS lawyer_name FROM appointments a LEFT JOIN users l ON l.id = a.lawyer_id

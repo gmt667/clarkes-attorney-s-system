@@ -117,7 +117,7 @@ export function Agenda({ rows, showCase }) {
       <li key={e.id} className={e.done ? "done" : e.overdue ? "late" : ""}>
         <time dateTime={e.start}><b>{fmt(e.start, "D j M")}</b> {fmt(e.start, "H:i")}</time>
         <div><Link to={`/dates/${e.id}`}>{e.title}</Link>
-          <span className="dim">{e.kind_label}{showCase && `, ${e.matter_number} ${e.matter_title}`}{e.place && `, ${e.place}`}. {e.assigned_name}</span>
+          <span className="dim">{e.kind_label}{showCase && `, ${[e.matter_number, e.matter_title].filter(Boolean).join(" ")}`}{e.place && `, ${e.place}`}. {e.assigned_name}</span>
           {e.outcome && <span>{lines(e.outcome)}</span>}</div>
       </li>
     ))}</ul>

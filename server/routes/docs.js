@@ -9,7 +9,7 @@ import multer from "multer";
 import { config } from "../config.js";
 import { all, one, q, params, like, paged, log } from "../db.js";
 import { HttpError, Invalid, notFound, toId, REQUIRED } from "../check.js";
-import { matterVis, matterOptions, canSeeMatter } from "../access.js";
+import { allow, matterVis, matterOptions, canSeeMatter } from "../access.js";
 import { cleanHtml, letterToDocx, MAX_BODY } from "../richtext.js";
 import { sheetToXlsx, xlsxToSheet, csvToSheet, docxToHtml, sheetToCsv } from "../convert.js";
 import { cleanSheet, blankSheet } from "../../shared/sheet.js";
@@ -17,6 +17,7 @@ import { ALLOWED_FILES, MAX_FILE_MB, DOC_KINDS, label } from "../../shared/choic
 
 const r = express.Router();
 export default r;
+r.use(allow("usesDocuments"));
 
 const EDITABLE = { ".docx": "letter", ".xlsx": "sheet", ".csv": "sheet" };
 const INLINE = { ".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg" };

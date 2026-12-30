@@ -140,6 +140,52 @@ test("a lawyer cannot reach other lawyers' cases", async () => {
   assert.equal((await (await as("accounts")).get(`/documents/${d.id}`)).status, 404);
 });
 
+test("interns, process servers and logistics see only what they need", async () => {
+  for (const role of ["intern", "process", "logistics"])
+    U[role] = await one("INSERT INTO users (username, first_name, role, email, password) SELECT $1::varchar, $1::varchar, $1::varchar, $1 || '@example.com', password FROM users WHERE username = 'pat' RETURNING *", [role]);
+  const law = await as("lawyer"), intern = await as("intern"), process = await as("process"), logistics = await as("logistics");
+  const e = await event();
+  const files = [`/matters/${m.id}`, `/clients/${c.id}`, `/dates/${e.id}`];
+  const never = ["/invoices", "/appointments", "/conflicts?q=zebra", "/matters/options", "/dates/options", "/staff", "/website"];
+  for (const s of [intern, process, logistics]) {
+    for (const url of files) assert.equal((await s.get(url)).status, 404, url);
+    for (const url of never) assert.equal((await s.get(url)).status, 403, url);
+    assert.equal((await s.post("/clients", { name: "x" })).status, 403);
+    assert.equal((await s.post("/matters", {})).status, 403);
+    assert.equal((await s.post("/dates", {})).status, 403);
+    assert.equal((await s.get("/dashboard")).status, 200);
+  }
+  // An intern joins a case through its team, and still sees no other case.
+  const form = (await law.get(`/matters/${m.id}?form=1`)).body;
+  assert.ok(form.options.team.some(t => t.id === U.intern.id) && !form.options.team.some(t => t.id === U.process.id));
+  assert.equal((await law.put(`/matters/${m.id}`, { ...form.matter, team: [U.intern.id] })).status, 200);
+  for (const url of files) assert.equal((await intern.get(url)).status, 200, url);
+  assert.equal((await intern.get(`/matters/${m2.id}`)).status, 404);
+  assert.equal((await intern.post(`/matters/${m.id}/notes`, { text: "Research" })).status, 201);
+  assert.equal((await intern.put(`/matters/${m.id}`, form.matter)).status, 403);
+  assert.equal((await intern.put(`/clients/${c.id}`, { name: "x" })).status, 403);
+  assert.equal((await intern.post(`/dates/${e.id}/outcome`, { outcome: "Not mine" })).status, 403);
+  // Tasks: only their own, and not the case behind them.
+  const give = async (who, kind) => (await law.post("/dates", { kind, title: "Take the papers", matter_id: m.id, start: toLocalInput(at(10)), place: "Area 3", assigned_to: U[who].id, remind_days: 3 })).body.id;
+  const serve = await give("process", "service"), errand = await give("logistics", "errand");
+  const one1 = (await process.get(`/dates/${serve}`)).body.event, two = (await logistics.get(`/dates/${errand}`)).body.event;
+  assert.deepEqual([one1.matter_number, one1.matter_title], ["CA/T/1", "My case"]);
+  assert.deepEqual([two.matter_number, two.matter_title], ["CA/T/1", ""]);
+  assert.equal((await process.get(`/dates/${errand}`)).status, 404);
+  assert.equal((await process.post(`/dates/${errand}/outcome`, { outcome: "x" })).status, 404);
+  for (const [s, id] of [[process, serve], [logistics, errand]]) {
+    assert.deepEqual((await s.get("/dashboard")).body.coming.map(x => x.id), [id]);
+    assert.equal((await s.get("/calendar")).status, 200);
+    assert.equal((await s.get("/documents")).status, 403);
+    assert.equal((await s.get(`/matters/${m.id}`)).status, 404);
+    const all = JSON.stringify([(await s.get("/matters?status=all")).body, (await s.get("/clients")).body, (await s.get("/search?q=mine")).body, (await s.get("/notifications")).body]);
+    assert.ok(!/Mine Ltd|My case/.test(all));
+  }
+  assert.ok(!JSON.stringify([(await logistics.get("/dashboard")).body, (await logistics.get("/calendar")).body]).includes("My case"));
+  assert.equal((await process.post(`/dates/${serve}/outcome`, { outcome: "Received by J. Phiri, 10:20" })).status, 200);
+  assert.ok((await law.get("/notifications")).body.rows.some(n => n.title === "Done: serving papers, CA/T/1" && /J\. Phiri/.test(n.body)));
+});
+
 test("a bad file is refused", async () => {
   const s = await as("lawyer");
   const r = await s.upload("/documents/upload", { title: "V", matter_id: m.id }, { data: Buffer.from("x"), name: "v.exe" });

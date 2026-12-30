@@ -4,11 +4,12 @@ import { Fields, Head, InvoicesTable, Loaded, MattersTable, Pages, lines, opts, 
 import { CLIENT_KINDS } from "../../../shared/choices.js";
 
 export function ClientList() {
+  const u = useUser();
   const [params] = useSearchParams();
   const state = useLoad(`/clients?${params}`);
   return (
     <>
-      <Head title="Clients"><Link className="btn" to="/clients/new">New client</Link></Head>
+      <Head title="Clients">{u.can.managesClients && <Link className="btn" to="/clients/new">New client</Link>}</Head>
       <Loaded state={state}>{d => d.rows.length ? (
         <div className="card"><div className="scroll"><table>
           <thead><tr><th>Name</th><th>Type</th><th>Contact person</th><th>Phone</th><th className="n">Cases</th></tr></thead>
@@ -29,7 +30,7 @@ export function ClientDetail() {
       <>
         <Head title={c.name}>
           {u.can.editsCases && <Link className="btn" to={`/cases/new?client=${c.id}`}>Open a case</Link>}
-          <Link className="btn quiet" to={`/clients/${c.id}/edit`}>Edit</Link>
+          {u.can.managesClients && <Link className="btn quiet" to={`/clients/${c.id}/edit`}>Edit</Link>}
         </Head>
         <section className="card"><dl>
           <div><dt>Type</dt><dd>{c.kind_label}</dd></div>

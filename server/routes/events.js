@@ -2,14 +2,14 @@
 import express from "express";
 import { all, one, q, tx, params, log } from "../db.js";
 import { Form, HttpError, Invalid, notFound, toId, REQUIRED } from "../check.js";
-import { allow, eventVis, apptVis, EVENT_ROW, eventOut, matterOptions, peopleOptions, canSeeMatter } from "../access.js";
+import { allow, eventVis, apptVis, EVENT_ROW, eventFor, matterOptions, peopleOptions, canSeeMatter } from "../access.js";
 import { tell } from "../notices.js";
 import { abilities, EVENT_KINDS, label } from "../../shared/choices.js";
 import { addDays, fmt, fromLocal, localDate } from "../../shared/time.js";
 
 const r = express.Router();
 export default r;
-const work = allow("seesCaseWork");
+const see = allow("seesDates"), manage = allow("managesDates");
 
 async function getEvent(u, rawId) {
   const id = toId(rawId);
@@ -17,10 +17,10 @@ async function getEvent(u, rawId) {
   const P = params();
   const e = await one(`${EVENT_ROW} WHERE e.id = ${P(id)} AND ${eventVis(u, P)}`, P.values);
   if (!e) throw notFound();
-  return eventOut(e);
+  return eventFor(u, e);
 }
 
-r.get("/calendar", work, async (req, res) => {
+r.get("/calendar", see, async (req, res) => {
   const u = req.user, today = localDate();
   const m = /^(\d{4})-(\d{2})$/.exec(String(req.query.month || ""));
   const first = m && +m[2] >= 1 && +m[2] <= 12 ? `${m[1]}-${m[2]}-01` : today.slice(0, 8) + "01";
@@ -51,11 +51,11 @@ async function options(u, e) {
   return { matters: await matterOptions(u, { current: e?.matter_id, openOnly: true }), people: await peopleOptions(e?.assigned_to) };
 }
 
-r.get("/dates/options", work, async (req, res) => res.json(await options(req.user)));
+r.get("/dates/options", manage, async (req, res) => res.json(await options(req.user)));
 
-r.get("/dates/:id", work, async (req, res) => {
+r.get("/dates/:id", see, async (req, res) => {
   const e = await getEvent(req.user, req.params.id);
-  res.json({ event: e, options: req.query.form ? await options(req.user, e) : undefined });
+  res.json({ event: e, options: req.query.form && req.user.can.managesDates ? await options(req.user, e) : undefined });
 });
 
 async function readEvent(u, body, e) {
@@ -71,7 +71,8 @@ async function readEvent(u, body, e) {
   const d = f.data;
   if (d.matter_id && d.assigned_to) {
     const p = await one("SELECT id, role, uname(u) AS name FROM users u WHERE id = $1", [d.assigned_to]);
-    if (!(await canSeeMatter({ id: p.id, role: p.role, can: abilities(p.role) }, d.matter_id)))
+    const can = abilities(p.role); // a process server or logistics person needs only the task, not the case
+    if (!can.tasksOnly && !(await canSeeMatter({ id: p.id, role: p.role, can }, d.matter_id)))
       f.err("assigned_to", `${p.name} does not have access to this case. Add them to the case first.`);
   }
   return f.done();
@@ -84,7 +85,7 @@ async function tellPerson(u, id, d, number) {
 }
 const caseNo = id => one("SELECT number FROM matters WHERE id = $1", [id]).then(m => m.number);
 
-r.post("/dates", work, async (req, res) => {
+r.post("/dates", manage, async (req, res) => {
   const d = await readEvent(req.user, req.body);
   const e = await one(`INSERT INTO events (${FIELDS.join(", ")}) VALUES (${FIELDS.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING id`, FIELDS.map(f => d[f]));
   await tellPerson(req.user, e.id, d, await caseNo(d.matter_id));
@@ -92,7 +93,7 @@ r.post("/dates", work, async (req, res) => {
   res.status(201).json({ id: e.id });
 });
 
-r.put("/dates/:id", work, async (req, res) => {
+r.put("/dates/:id", manage, async (req, res) => {
   const e = await getEvent(req.user, req.params.id);
   if (e.done) throw new HttpError(409, "This date already has an outcome, so it can no longer be changed.");
   const d = await readEvent(req.user, req.body, e);
@@ -105,9 +106,10 @@ r.put("/dates/:id", work, async (req, res) => {
 });
 
 /** Records what happened. If the hearing was adjourned, the next date goes straight into the calendar. */
-r.post("/dates/:id/outcome", work, async (req, res) => {
+r.post("/dates/:id/outcome", see, async (req, res) => {
   const result = await tx(async () => {
     const e = await getEvent(req.user, req.params.id);
+    if (!req.user.can.managesDates && e.assigned_to !== req.user.id) throw new HttpError(403, "Only the person responsible can record this outcome.");
     await q("SELECT 1 FROM events WHERE id = $1 FOR UPDATE", [e.id]);
     const fresh = await one("SELECT done FROM events WHERE id = $1", [e.id]);
     if (fresh.done) throw new HttpError(409, "This date already has an outcome, so it can no longer be changed.");
@@ -118,6 +120,10 @@ r.post("/dates/:id/outcome", work, async (req, res) => {
     if (!d.outcome) throw new Invalid({ outcome: REQUIRED });
     await q("UPDATE events SET done = true, outcome = $1 WHERE id = $2", [d.outcome, e.id]);
     await log(req.user.id, `Recorded outcome of '${e.title}' on ${e.matter_number}`);
+    if (!req.user.can.managesDates) {
+      const { lead_id } = await one("SELECT lead_id FROM matters WHERE id = $1", [e.matter_id]);
+      await tell([lead_id], { key: `date:${e.id}:outcome`, title: `Done: ${e.kind_label.toLowerCase()}, ${e.matter_number}`, body: `${req.user.name}: ${d.outcome}`, url: `/dates/${e.id}` });
+    }
     if (!d.next_start) return { matter: e.matter_id };
     const n = await one(`INSERT INTO events (matter_id, kind, title, start, place, assigned_to, remind_days)
       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`, [e.matter_id, e.kind, e.title, d.next_start, e.place, e.assigned_to, e.remind_days]);

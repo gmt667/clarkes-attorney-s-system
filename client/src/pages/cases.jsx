@@ -15,7 +15,7 @@ export function MatterList() {
   };
   return (
     <>
-      <Head title={u.role === "lawyer" ? "My cases" : "Cases"}>{u.can.editsCases && <Link className="btn" to="/cases/new">Open a case</Link>}</Head>
+      <Head title={["lawyer", "intern"].includes(u.role) ? "My cases" : "Cases"}>{u.can.editsCases && <Link className="btn" to="/cases/new">Open a case</Link>}</Head>
       <Loaded state={state}>{d => (
         <>
           <form className="card bar" onSubmit={filter} key={params.toString()}>
@@ -27,7 +27,7 @@ export function MatterList() {
             <button className="btn quiet">Filter</button>
           </form>
           {d.rows.length ? <div className="card"><MattersTable rows={d.rows} /><Pages data={d} /></div>
-            : <p>No cases match.{u.role === "lawyer" && " You see the cases you lead or are on the team for."}</p>}
+            : <p>No cases match.{["lawyer", "intern"].includes(u.role) && " You see the cases you lead or are on the team for."}</p>}
         </>
       )}</Loaded>
     </>
@@ -145,7 +145,7 @@ function MatterFormBody({ id, initial, options }) {
           { name: "court_number", label: "Court cause no." },
           { name: "opened", label: "Opened", type: "date", required: true },
           { name: "description", label: "Summary", type: "textarea" },
-          { name: "team", label: "Other lawyers with access", type: "checks", options: options.team },
+          { name: "team", label: "Other lawyers and interns with access", type: "checks", options: options.team },
         ]} />
         <div className="acts"><button className="btn" disabled={form.busy}>Save</button><Link className="btn quiet" to={id ? `/cases/${id}` : "/cases"}>Cancel</Link></div>
       </form>

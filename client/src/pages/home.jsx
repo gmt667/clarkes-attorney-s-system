@@ -11,7 +11,7 @@ export function Dashboard() {
   const state = useLoad("/dashboard");
   const { reload } = state;
   useEffect(() => { window.addEventListener("office-news", reload); return () => window.removeEventListener("office-news", reload); }, [reload]);
-  const Page = { partner: PartnerToday, lawyer: LawyerToday, secretary: SecretaryToday, accounts: AccountsToday }[u.role];
+  const Page = { partner: PartnerToday, lawyer: LawyerToday, secretary: SecretaryToday, accounts: AccountsToday, intern: InternToday, process: TasksToday, logistics: TasksToday }[u.role];
   return <Loaded state={state}>{d => <Page d={d} />}</Loaded>;
 }
 
@@ -99,6 +99,31 @@ function LawyerToday({ d }) {
         </div>
       </div>
       <LateInvoices d={d} />
+    </>
+  );
+}
+
+// Intern: the cases they are added to, and what is assigned on them.
+function InternToday({ d }) {
+  return (
+    <>
+      <Head title="Dashboard" sub={fmt(d.today, "l j F Y")}><Link className="btn quiet" to="/documents">Documents</Link></Head>
+      <Overdue d={d} />
+      <Coming d={d} title="Next 14 days on my cases" />
+      <section className="card"><h2>My open cases</h2>
+        {d.my_matters.length ? <MattersTable rows={d.my_matters} /> : <p className="dim">You are not on any case yet. A lawyer adds you on the case's Edit page.</p>}</section>
+    </>
+  );
+}
+
+// Process server and logistics: only the tasks given to them.
+function TasksToday({ d }) {
+  return (
+    <>
+      <Head title="My tasks" sub={fmt(d.today, "l j F Y")} />
+      {d.overdue.length > 0 && <section className="card alert"><h2>Tell us what happened</h2><p>Open each one and record the outcome.</p><Agenda rows={d.overdue} showCase /></section>}
+      <section className="card"><h2>Next 14 days</h2>{d.coming.length ? <Agenda rows={d.coming} showCase /> : <p className="dim">Nothing is waiting for you.</p>}</section>
+      {d.done.length > 0 && <section className="card"><h2>Done in the last 30 days</h2><Agenda rows={d.done} showCase /></section>}
     </>
   );
 }

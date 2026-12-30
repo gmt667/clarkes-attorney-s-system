@@ -1,7 +1,7 @@
 import express from "express";
 import { all, one, q, params, like, paged, log } from "../db.js";
 import { Form, notFound, toId } from "../check.js";
-import { clientVis, matterVis, invoiceVis, MATTER_ROW, INVOICE_ROW, matterOut, invoiceOut } from "../access.js";
+import { allow, clientVis, matterVis, invoiceVis, MATTER_ROW, INVOICE_ROW, matterOut, invoiceOut } from "../access.js";
 import { CLIENT_KINDS, label } from "../../shared/choices.js";
 
 const r = express.Router();
@@ -52,7 +52,7 @@ r.get("/:id", async (req, res) => {
   res.json({ client, matters, invoices });
 });
 
-r.post("/", async (req, res) => {
+r.post("/", allow("managesClients"), async (req, res) => {
   const d = readClient(req.body);
   const c = await one(`INSERT INTO clients (${FIELDS.join(", ")}, created_by) VALUES (${FIELDS.map((_, i) => `$${i + 1}`).join(", ")}, $${FIELDS.length + 1})
     RETURNING id, name`, [...FIELDS.map(f => d[f]), req.user.id]);
@@ -60,7 +60,7 @@ r.post("/", async (req, res) => {
   res.status(201).json({ id: c.id });
 });
 
-r.put("/:id", async (req, res) => {
+r.put("/:id", allow("managesClients"), async (req, res) => {
   const c = await getClient(req.user, req.params.id);
   const d = readClient(req.body);
   await q(`UPDATE clients SET ${FIELDS.map((f, i) => `${f} = $${i + 1}`).join(", ")} WHERE id = $${FIELDS.length + 1}`, [...FIELDS.map(f => d[f]), c.id]);

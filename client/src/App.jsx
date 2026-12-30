@@ -92,6 +92,12 @@ const MENUS = {
     ["Front desk", [["/appointments", "Appointments"], ["/calendar", "Calendar"], ["/clients", "Clients"], ["/website-pictures", "Website pictures"], ["/posters", "Posters"]]],
     ["Case files", [["/cases", "Cases"], ["/documents", "Documents"], ["/conflict-check", "Conflict check"]]],
   ],
+  intern: [
+    [null, [["/", "Dashboard"]]],
+    ["My work", [["/cases", "My cases"], ["/calendar", "My calendar"], ["/clients", "Clients"], ["/documents", "Documents"]]],
+  ],
+  process: [[null, [["/", "My tasks"], ["/calendar", "Calendar"]]]],
+  logistics: [[null, [["/", "My tasks"], ["/calendar", "Calendar"]]]],
   accounts: [
     [null, [["/", "Dashboard"]]],
     ["Billing", [["/invoices", "Invoices"], ["/invoices/new", "New invoice"]]],
@@ -136,11 +142,11 @@ function Shell() {
           </div>
         </header>
         <main id="main">
-          {!user.must_change_password && <div className="topbar"><form className="find" role="search" onSubmit={e => { e.preventDefault(); navigate(`/search?q=${encodeURIComponent(e.target.q.value)}`); }}>
+          {!user.must_change_password && <div className={`topbar${user.can.tasksOnly ? " solo" : ""}`}>{!user.can.tasksOnly && <form className="find" role="search" onSubmit={e => { e.preventDefault(); navigate(`/search?q=${encodeURIComponent(e.target.q.value)}`); }}>
             <input type="search" name="q" key={params.get("q")} defaultValue={loc.pathname === "/search" ? params.get("q") || "" : ""}
               aria-label="Search clients, cases and invoices" placeholder="Search clients, cases, invoices" />
             <button className="btn quiet">Search</button>
-          </form><Bell /></div>}
+          </form>}<Bell /></div>}
           <InstallOffer />
           <Flash />
           <Outlet />
