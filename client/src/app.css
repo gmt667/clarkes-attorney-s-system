@@ -188,5 +188,5 @@ main .link{color:var(--brand)}
 .errlog li{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px}.errlog span:last-child{overflow-wrap:anywhere;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.86rem}
 
 /* The menu stays on screen while the page scrolls */
-@media screen and (min-width:861px){.side{position:sticky;top:0;align-self:start;height:100vh;height:100dvh;overflow-y:auto;overscroll-behavior:contain}}
-@media screen and (max-width:860px){.side{position:sticky;top:0;z-index:30;max-height:100vh;max-height:100dvh;overflow-y:auto}}
+@media screen and (min-width:861px){.side{position:sticky;top:0;align-self:start;height:100vh;height:100dvh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}}
+@media screen and (max-width:860px){.side{position:sticky;top:0;z-index:30;max-height:100vh;max-height:100dvh;overflow-y:auto;overflow-x:hidden}}
