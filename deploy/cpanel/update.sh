@@ -8,7 +8,7 @@
 set -euo pipefail
 umask 077
 APP="${APP:-$HOME/clarkes-system}"; WEB="${WEB:-$HOME/public_html}"; SUB="${SUB:-$HOME/system.clarkesattorneys.mw}"
-BRANCH="${BRANCH:-connect-website-and-system}"
+REPO="${REPO:-https://github.com/gmt667/clarkes-attorney-s-system}"; BRANCH="${BRANCH:-connect-website-and-system}"
 SITE_REPO="${SITE_REPO:-https://github.com/gmt667/clarkes-attoney-s}"; SITE_BRANCH="${SITE_BRANCH:-built-site}"
 CHECK="${CHECK:-https://system.clarkesattorneys.mw/login}"
 say() { printf '\n== %s\n' "$*"; }
@@ -26,7 +26,8 @@ counts() { psql "$URL" -v ON_ERROR_STOP=1 -Atc "SELECT (SELECT COUNT(*) FROM use
 say "Backup"
 B="$HOME/backups/before-update-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$B"
 pg_dump --format custom --no-owner --file "$B/office.dump" "$URL" || stop "the database could not be saved."
-pg_restore --list "$B/office.dump" | grep -q "TABLE DATA .* users" || stop "the database copy is not complete."
+LIST=$(pg_restore --list "$B/office.dump")
+grep -q "TABLE DATA .* users" <<<"$LIST" || stop "the database copy is not complete."
 if [ -d "$DOCS" ]; then tar -czf "$B/documents.tar.gz" -C "$DOCS" .; fi
 cp .env "$B/env.txt"
 if [ -d "$WEB" ]; then tar -czf "$B/website.tar.gz" -C "$WEB" .; fi
@@ -38,6 +39,8 @@ ls -lh "$B.tar" | awk '{print "Saved: " $NF " (" $5 ")"}'
 
 say "Looking for hidden PHP files"
 BAD=$(find "$WEB" "$SUB" -type f \( -iname '*.php' -o -iname '*.phtml' -o -iname '*.phar' \) 2>/dev/null || true)
+# PHP can hide under any name, such as a picture. Nothing in these folders should contain it.
+BAD="$BAD$(grep -rlIE '<\?(php|=)' "$WEB" "$SUB" 2>/dev/null || true)"
 [ -z "$BAD" ] || { echo "$BAD"; stop "these should not be there. Nothing was changed. The server is not clean yet."; }
 [ -z "$(git status --porcelain --untracked-files=no)" ] || { git status --short; stop "someone changed the system's code on the server. Nothing was changed."; }
 
@@ -46,7 +49,7 @@ accounts > "$B/accounts-before.txt"; BEFORE=$(counts)
 undo() { trap - ERR; echo "Something failed, so the old version is being put back."; git checkout -q -f "$OLD"; npm ci --no-audit --no-fund --silent && npm run build --silent; mkdir -p tmp; touch tmp/restart.txt
   stop "the update did not finish. The old version is back. The backup is $B.tar"; }
 trap undo ERR
-git fetch -q origin "$BRANCH"
+git fetch -q "$REPO" "$BRANCH"
 git checkout -q --detach FETCH_HEAD
 rm -rf node_modules; npm ci --no-audit --no-fund --silent
 npm run build --silent >/dev/null
@@ -70,5 +73,5 @@ rm -rf "$T"; echo "Website files copied. The .htaccess file was not changed."
 
 say "Does the system open?"
 for _ in 1 2 3 4 5 6; do CODE=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "$CHECK" || true); [ "$CODE" = 200 ] && break; sleep 3; done
-[ "$CODE" = 200 ] || stop "the sign-in page answers $CODE. To go back: cd $APP && git checkout -f $OLD && npm ci && npm run build && touch tmp/restart.txt"
+[ "$CODE" = 200 ] || stop "the sign-in page answers $CODE. The backup from before the update is $B.tar (old version $OLD)."
 printf '\nDONE. System and website are updated: %s\nDownload the backup to your own computer: %s\n' "$(git log -1 --format=%h)" "$B.tar"
