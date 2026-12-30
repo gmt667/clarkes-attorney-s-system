@@ -44,6 +44,7 @@ function InvoiceView({ inv, reload }) {
         {u.can.managesInvoices && inv.status === "draft" && <>
           <button className="btn" type="button" onClick={() => act("issue", "Issue this invoice? It cannot be edited afterwards.")}>Issue invoice</button>
           <Link className="btn quiet" to={`/invoices/${inv.id}/edit`}>Edit</Link></>}
+        {inv.status === "issued" && <Link className="btn quiet" to={`/email?invoice=${inv.id}`}>Email it</Link>}
         <a className="btn quiet" href={`/api/invoices/${inv.id}/pdf`} download>Download PDF</a>
         <button className="btn quiet" type="button" onClick={() => window.print()}>Print</button>
         {u.can.managesInvoices && inv.status !== "void" && !inv.payments.length &&

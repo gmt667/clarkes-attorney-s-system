@@ -2,12 +2,23 @@
 // Tests replace both with setSenders() so nothing leaves the machine.
 import { config } from "./config.js";
 
-let mailer = null, sms = null;
+let mailer = null, sms = null, staff = null;
 
 export const canEmail = () => Boolean(mailer || config.EMAIL_HOST);
 export const canSms = () => Boolean(sms || (config.SMS_API_KEY && config.SMS_USERNAME));
 
-export function setSenders({ email, text } = {}) { mailer = email || null; sms = text || null; }
+export function setSenders({ email, text, staffEmail } = {}) { mailer = email || null; sms = text || null; staff = staffEmail || null; }
+
+/** Email a person writes themselves (routes/email.js). Separate from the system's own emails above, which need EMAIL_HOST. */
+export const canStaffEmail = () => Boolean(staff || config.SENDMAIL);
+export async function sendStaffEmail(message) {
+  if (!staff) {
+    const nodemailer = (await import("nodemailer")).default;
+    // Attachments are always passed as contents, never as a path or address to read
+    staff = nodemailer.createTransport({ sendmail: true, path: config.SENDMAIL, newline: "unix", disableFileAccess: true, disableUrlAccess: true });
+  }
+  await staff.sendMail(message);
+}
 
 export async function sendEmail(to, subject, text) {
   if (!mailer) {

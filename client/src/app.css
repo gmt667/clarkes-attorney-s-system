@@ -180,3 +180,7 @@ main .link{color:var(--brand)}
   [data-theme=dark] :is(.paper,.invoice,.toolbar){color-scheme:light;background:#fff;color:#1b2330;--ink:#1b2330;--dim:#5b6472;--line:#d9dde2;--bg:#f3f5f6;--card:#fff;--brand:#1f3458;--on-brand:#fff;--hover:#16263f;--soft:#e9ecef;--edge:#b8c2cd;--field:#98a3af;
     --red:#a62b23;--red-bg:#fbeceb;--amber:#80520a;--amber-bg:#fbf1dd;--green:#1d6141;--green-bg:#e5f2eb;--blue-bg:#e6eef7}
 }
+
+/* Email */
+.email textarea{min-height:260px}.email .add{margin:-4px 0 16px}.email-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:16px 0 0}.attached .link{margin-left:8px}
+.checks li{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;align-items:start}.checks .tag{justify-self:start}

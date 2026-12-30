@@ -30,6 +30,7 @@ export function ClientDetail() {
       <>
         <Head title={c.name}>
           {u.can.editsCases && <Link className="btn" to={`/cases/new?client=${c.id}`}>Open a case</Link>}
+          {c.email && <Link className="btn quiet" to={`/email?client=${c.id}`}>Email</Link>}
           {u.can.managesClients && <Link className="btn quiet" to={`/clients/${c.id}/edit`}>Edit</Link>}
         </Head>
         <section className="card"><dl>

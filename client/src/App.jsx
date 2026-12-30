@@ -15,6 +15,7 @@ import { InvoiceList, InvoiceDetail, InvoiceForm } from "./pages/invoices.jsx";
 import { DocList, DocNew, DocUpload, DocView } from "./pages/documents.jsx";
 import { WebsitePictures } from "./pages/website.jsx";
 import { MySettings } from "./pages/settings.jsx";
+import { Email, SentEmail } from "./pages/email.jsx";
 import { StaffList, StaffForm, FirmForm, Activity } from "./pages/admin.jsx";
 
 const Posters = lazy(() => import("./pages/posters.jsx")); // its fonts load only when it is opened
@@ -37,6 +38,8 @@ export default function App() {
         <Route element={<Shell />}>
           <Route index element={<Dashboard />} />
           <Route path="password" element={<Password />} />
+          <Route path="email" element={<Email />} />
+          <Route path="email/sent/:id" element={<SentEmail />} />
           <Route path="my-settings" element={<MySettingsPage />} />
           <Route path="two-factor" element={<TwoFactor />} />
           <Route path="search" element={<Search />} />
@@ -78,13 +81,14 @@ export default function App() {
   );
 }
 
+const Envelope = () => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18v12H3zM3 7l9 7 9-7" /></svg>;
 const Gear = () => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
   <path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="3" /><circle cx="8" cy="17" r="3" /></svg>;
 const MayPost = ({ children }) => (useSession().user.can.postsToWebsite ? children : <Denied />);
 
 // Each role has its own menu, grouped by the work that role does.
 const OFFICE_MENU = [
-  [null, [["/", "Dashboard"]]],
+  [null, [["/", "Dashboard"], ["/email", "Email"]]],
   ["Firm", [["/cases", "Cases"], ["/clients", "Clients"], ["/calendar", "Calendar"], ["/appointments", "Appointments"], ["/invoices", "Invoices"], ["/documents", "Documents"], ["/conflict-check", "Conflict check"]]],
   ["Administration", [["/staff", "Staff"], ["/website-pictures", "Website pictures"], ["/posters", "Posters"], ["/activity", "Activity log"], ["/settings", "Firm settings"]]],
 ];
@@ -92,28 +96,33 @@ const MENUS = {
   partner: OFFICE_MENU,
   admin: OFFICE_MENU,
   lawyer: [
-    [null, [["/", "Dashboard"]]],
+    [null, [["/", "Dashboard"], ["/email", "Email"]]],
     ["My work", [["/cases", "My cases"], ["/calendar", "My calendar"], ["/appointments", "My appointments"], ["/documents", "Documents"]]],
     ["Office", [["/clients", "Clients"], ["/invoices", "Invoices"], ["/conflict-check", "Conflict check"]]],
   ],
   secretary: [
-    [null, [["/", "Dashboard"]]],
+    [null, [["/", "Dashboard"], ["/email", "Email"]]],
     ["Front desk", [["/appointments", "Appointments"], ["/calendar", "Calendar"], ["/clients", "Clients"], ["/website-pictures", "Website pictures"], ["/posters", "Posters"]]],
     ["Case files", [["/cases", "Cases"], ["/documents", "Documents"], ["/conflict-check", "Conflict check"]]],
   ],
   intern: [
-    [null, [["/", "Dashboard"]]],
+    [null, [["/", "Dashboard"], ["/email", "Email"]]],
     ["My work", [["/cases", "My cases"], ["/calendar", "My calendar"], ["/clients", "Clients"], ["/documents", "Documents"]]],
   ],
-  process: [[null, [["/", "My tasks"], ["/calendar", "Calendar"]]]],
-  logistics: [[null, [["/", "My tasks"], ["/calendar", "Calendar"]]]],
+  process: [[null, [["/", "My tasks"], ["/email", "Email"], ["/calendar", "Calendar"]]]],
+  logistics: [[null, [["/", "My tasks"], ["/email", "Email"], ["/calendar", "Calendar"]]]],
+  it: [
+    [null, [["/", "Dashboard"], ["/email", "Email"]]],
+    ["Accounts", [["/staff", "Staff"], ["/activity", "Activity log"]]],
+    ["Website", [["/website-pictures", "Website pictures"], ["/posters", "Posters"]]],
+  ],
   accounts: [
-    [null, [["/", "Dashboard"]]],
+    [null, [["/", "Dashboard"], ["/email", "Email"]]],
     ["Billing", [["/invoices", "Invoices"], ["/invoices/new", "New invoice"]]],
     ["Records", [["/clients", "Clients"], ["/cases", "Cases"], ["/documents", "Documents"]]],
   ],
 };
-const SECTIONS = { "/cases": /^\/cases/, "/clients": /^\/clients/, "/calendar": /^\/(calendar|dates)/, "/appointments": /^\/appointments/,
+const SECTIONS = { "/email": /^\/email/, "/cases": /^\/cases/, "/clients": /^\/clients/, "/calendar": /^\/(calendar|dates)/, "/appointments": /^\/appointments/,
   "/invoices": /^\/invoices(?!\/new)/, "/staff": /^\/staff/, "/documents": /^\/documents/ };
 
 const pagesOf = role => MENUS[role].flatMap(([, items]) => items.map(i => i[0]));
@@ -169,11 +178,11 @@ function Shell() {
           </div>
         </header>
         <main id="main">
-          {!user.must_change_password && <div className={`topbar${user.can.tasksOnly ? " solo" : ""}`}>{!user.can.tasksOnly && <form className="find" role="search" onSubmit={e => { e.preventDefault(); navigate(`/search?q=${encodeURIComponent(e.target.q.value)}`); }}>
+          {!user.must_change_password && <div className={`topbar${user.can.noCases ? " solo" : ""}`}>{!user.can.noCases && <form className="find" role="search" onSubmit={e => { e.preventDefault(); navigate(`/search?q=${encodeURIComponent(e.target.q.value)}`); }}>
             <input type="search" name="q" key={params.get("q")} defaultValue={loc.pathname === "/search" ? params.get("q") || "" : ""}
               aria-label="Search clients, cases and invoices" placeholder="Search clients, cases, invoices" />
             <button className="btn quiet">Search</button>
-          </form>}<div className="top-tools"><Link className="btn quiet gear" to="/my-settings" aria-label="My settings" title="My settings"><Gear /></Link><Bell /></div></div>}
+          </form>}<div className="top-tools"><Link className="btn quiet gear" to="/email" aria-label="Email" title="Email"><Envelope /></Link><Link className="btn quiet gear" to="/my-settings" aria-label="My settings" title="My settings"><Gear /></Link><Bell /></div></div>}
           <InstallOffer />
           <Flash />
           {!user.must_change_password && <UsedBefore />}

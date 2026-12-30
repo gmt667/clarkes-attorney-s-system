@@ -64,6 +64,12 @@ Each person can turn it on for themselves with **Two-factor sign-in** in the men
 
 After signing in, everyone is told when their account was last used, so they notice if it was not them.
 
+### Email
+
+Everyone has **Email** in the menu and at the top of each page. Each person writes from their own company address, the one on their staff account, and replies go to their own mailbox (**Open my inbox** opens webmail). They can attach files, and **Email** on a client, case, appointment, invoice or document starts one with the address, subject or attachment filled in. The system keeps what each person sent, for that person only; the activity log says who was emailed, not what was written.
+
+It needs `SENDMAIL=/usr/sbin/sendmail` in `.env`, on a server that hosts the company's mailboxes. No email passwords are stored. Limits: 25 people an email, 100 an hour for each person, 15 MB of files. The system's own emails (reminders, password links) are separate and need `EMAIL_HOST`.
+
 ### My settings
 
 Everyone has **My settings** in the menu and beside the bell: colours (light, dark or same as the device), size of words, closer rows, the first page after signing in, quiet hours, notification tone, pop-ups, phone number, two-factor sign-in, password, and signing out other devices. They change only that person's account. The firm's own details are under **Firm settings**, for the administrator and partners.
@@ -71,6 +77,12 @@ Everyone has **My settings** in the menu and beside the bell: colours (light, da
 ### Who used a page before
 
 Lists and records (a case, a client, an invoice and so on) say who used that page last and when. Each page keeps its own record, and only people who may open a page can see it. **Hide** hides the line on that device only; the visit is still recorded.
+
+### IT support
+
+**IT support** looks after staff accounts, sign-in problems, the server and the website's pictures. Their Dashboard shows the last backup, free space, wrong sign-ins and who has signed in. They see no cases, clients, documents, dates, appointments or invoices, and only the account and website lines of the activity log. They cannot change a partner's or administrator's account or give those roles, and those people are told whenever IT adds an account, resets a password or turns off two-factor sign-in.
+
+An account can also be added on the server: `npm run add-staff -- username role email "First" "Last"`. The temporary password goes into a private file in the home folder.
 
 ### Forgot password
 

@@ -46,6 +46,7 @@ export function MatterDetail() {
           <Head title={m.title}>
             {u.can.editsCases && <><Link className="btn" to={`/dates/new?case=${m.id}`}>Add a date</Link><Link className="btn quiet" to={`/cases/${m.id}/edit`}>Edit</Link></>}
             {u.can.managesInvoices && <Link className="btn quiet" to={`/invoices/new?case=${m.id}`}>New invoice</Link>}
+            <Link className="btn quiet" to={`/email?case=${m.id}`}>Email the client</Link>
           </Head>
           <section className="card"><dl>
             <div><dt>File no.</dt><dd>{m.number} <Tag cls={m.status}>{m.status_label}</Tag></dd></div>

@@ -26,6 +26,7 @@ export function StaffList() {
         <div><dt>Accounts</dt><dd>Clients, basic case details, invoices and payments. No notes, documents or dates.</dd></div>
         <div><dt>Intern</dt><dd>Only the cases a lawyer adds them to, on the case's Edit page. Reads those cases, adds notes and documents, and records the outcome of dates assigned to them. Cannot open or edit cases, or see invoices or appointments.</dd></div>
         <div><dt>Process server</dt><dd>Only the tasks given to them, with the case name, place and time. Records who received the papers. No case files, clients or documents.</dd></div>
+        <div><dt>IT support</dt><dd>Staff accounts, sign-in problems, backups and the server, website pictures and posters. No cases, clients, documents, dates, appointments or invoices. Cannot change a partner's or administrator's account, or give those roles. They are told when IT adds an account or resets a password.</dd></div>
         <div><dt>Logistics</dt><dd>Only the deliveries and errands given to them. Sees the file number, not whose case it is. No case files, clients or documents.</dd></div>
       </dl></section>
     </>
@@ -49,7 +50,7 @@ function makePassword() {
 
 function StaffFormBody({ id, initial }) {
   const go = useGo(), navigate = useNavigate();
-  const { reload, company_domain: domain = "clarkesattorneys.mw" } = useSession();
+  const { user, reload, company_domain: domain = "clarkesattorneys.mw" } = useSession();
   const form = useForm(initial);
   const [handover, setHandover] = useState(null);
   const [userTouched, setUserTouched] = useState(Boolean(id));
@@ -66,6 +67,10 @@ function StaffFormBody({ id, initial }) {
     else go("/staff", "Staff account saved.");
   });
   if (handover) return <Handover h={handover} />;
+  if (initial.locked) return (
+    <><Head title={initial.name}><Link className="btn quiet" to="/staff">Back to staff</Link></Head>
+      <p className="msg info">Only an administrator or partner can change this account.</p></>
+  );
   return (
     <>
       <Head title={id ? "Edit staff account" : "New staff account"} />
@@ -75,7 +80,7 @@ function StaffFormBody({ id, initial }) {
         <Fields values={form.values} set={set} errors={form.errors} spec={[
           { name: "first_name", label: "First name", required: true },
           { name: "last_name", label: "Last name" },
-          { name: "role", label: "Role", type: "select", options: opts(ROLES), required: true, noBlank: true,
+          { name: "role", label: "Role", type: "select", options: opts(ROLES.filter(([r]) => user.can.administers || !["partner", "admin"].includes(r))), required: true, noBlank: true,
             help: "Decides what they can see and do. See \"What each role can do\" on the Staff page." },
           { name: "email", label: "Company email", type: "email", required: true, autoComplete: "off",
             help: `Must end in @${domain}. Court date and appointment reminders go here.` },

@@ -147,7 +147,7 @@ export const authRoutes = express.Router();
 
 authRoutes.get("/me", async (req, res) => {
   const firm = await one("SELECT * FROM firm_settings WHERE id = 1");
-  res.json({ user: req.user || null, firm, company_domain: req.user?.can.administers ? config.COMPANY_EMAIL_DOMAIN : undefined });
+  res.json({ user: req.user || null, firm, company_domain: req.user?.can.managesStaff ? config.COMPANY_EMAIL_DOMAIN : undefined });
 });
 
 authRoutes.post("/login", async (req, res) => {

@@ -237,3 +237,16 @@ r.post("/:id/convert", async (req, res) => {
   await log(u.id, `Made an editable copy of '${d.title}'${where(d)}`);
   res.status(201).json({ id: row.id, note: made.note || "" });
 });
+
+/** The document as one file to attach to an email, if this person may open it: the upload itself, or a letter or spreadsheet as Word or Excel. */
+export async function documentFile(u, rawId) {
+  if (!u.can.usesDocuments) throw notFound();
+  const d = await getDoc(u, rawId);
+  if (d.kind === "file") {
+    const file = d.file_path && path.join(config.DOCS_DIR, d.file_path);
+    if (!file || !fs.existsSync(file)) throw notFound();
+    return { title: d.title, name: d.original_name, make: async () => fs.readFileSync(file) };
+  }
+  const make = async () => (d.kind === "letter" ? letterToDocx : sheetToXlsx)(d, await one("SELECT * FROM firm_settings WHERE id = 1")).then(Buffer.from);
+  return { title: d.title, name: fileName(d.title, d.kind === "letter" ? ".docx" : ".xlsx"), make };
+}

@@ -5,10 +5,10 @@ import { notFound, toId } from "./check.js";
 import { apptVis, clientVis, eventVis, invoiceVis, matterVis } from "./access.js";
 
 const LISTS = {
-  "/cases": u => !u.can.tasksOnly, "/clients": u => !u.can.tasksOnly, "/calendar": u => u.can.seesDates, "/appointments": u => u.can.seesAppointments,
+  "/cases": u => !u.can.noCases, "/clients": u => !u.can.noCases, "/calendar": u => u.can.seesDates, "/appointments": u => u.can.seesAppointments,
   "/invoices": u => u.can.seesInvoices, "/documents": u => u.can.usesDocuments, "/conflict-check": u => u.can.editsCases,
   "/website-pictures": u => u.can.postsToWebsite, "/posters": u => u.can.postsToWebsite,
-  "/staff": u => u.can.administers, "/settings": u => u.can.administers, "/activity": u => u.can.administers,
+  "/staff": u => u.can.managesStaff, "/settings": u => u.can.administers, "/activity": u => u.can.managesStaff,
 };
 const RECORDS = {
   cases: (u, P) => `matters m WHERE ${matterVis(u, "m", P)} AND m.id = `,
@@ -18,7 +18,7 @@ const RECORDS = {
   invoices: (u, P) => `invoices i JOIN matters m ON m.id = i.matter_id WHERE ${invoiceVis(u, P)} AND i.id = `,
   // As in routes/docs.js: a document on a case follows the case, one on no case is for all who use documents
   documents: (u, P) => `documents d LEFT JOIN matters m ON m.id = d.matter_id WHERE ${u.can.usesDocuments} AND (d.matter_id IS NULL OR (${u.can.seesCaseWork} AND ${matterVis(u, "m", P)})) AND d.id = `,
-  staff: u => `users u WHERE ${u.can.administers} AND u.id = `,
+  staff: u => `users u WHERE ${u.can.managesStaff} AND u.id = `,
 };
 
 /** The page's own address if this person may open it. Editing counts as the same page. */

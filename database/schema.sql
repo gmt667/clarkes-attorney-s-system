@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS users (
   last_name varchar(150) NOT NULL DEFAULT '',
   email varchar(254) NOT NULL DEFAULT '',
   phone varchar(30) NOT NULL DEFAULT '',
-  role varchar(12) NOT NULL DEFAULT 'lawyer' CHECK (role IN ('partner', 'admin', 'lawyer', 'secretary', 'accounts', 'intern', 'process', 'logistics')),
+  role varchar(12) NOT NULL DEFAULT 'lawyer' CHECK (role IN ('partner', 'admin', 'lawyer', 'secretary', 'accounts', 'intern', 'process', 'logistics', 'it')),
   is_active boolean NOT NULL DEFAULT true,
   must_change_password boolean NOT NULL DEFAULT false,
   last_login timestamptz,
@@ -263,7 +263,7 @@ CREATE TABLE IF NOT EXISTS site_pictures (
 
 -- Roles added later: intern, process server and logistics.
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
-ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('partner', 'admin', 'lawyer', 'secretary', 'accounts', 'intern', 'process', 'logistics'));
+ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('partner', 'admin', 'lawyer', 'secretary', 'accounts', 'intern', 'process', 'logistics', 'it'));
 
 -- Two-factor sign-in, for staff who turn it on. The secret is encrypted; only hashes of the backup codes are kept.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret text;
@@ -276,6 +276,19 @@ CREATE TABLE IF NOT EXISTS backup_codes (
 
 -- Each person's own settings: look, text size, first page, quiet hours. See PREFS in shared/choices.js.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS prefs jsonb NOT NULL DEFAULT '{}';
+
+-- What staff email from the system. Each person sees only their own.
+CREATE TABLE IF NOT EXISTS sent_emails (
+  id serial PRIMARY KEY,
+  user_id int NOT NULL REFERENCES users,
+  recipients text NOT NULL,
+  people int NOT NULL,
+  subject varchar(200) NOT NULL,
+  body text NOT NULL,
+  attachments text NOT NULL DEFAULT '',
+  at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS sent_emails_user ON sent_emails (user_id, at);
 
 -- When each person last opened each page, for the "used before you" line.
 CREATE TABLE IF NOT EXISTS page_visits (

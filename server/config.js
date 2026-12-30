@@ -24,6 +24,8 @@ export const config = {
   EMAIL_HOST_USER: env.EMAIL_HOST_USER || "",
   EMAIL_HOST_PASSWORD: env.EMAIL_HOST_PASSWORD || "",
   DEFAULT_FROM_EMAIL: env.DEFAULT_FROM_EMAIL || env.EMAIL_HOST_USER || "office@localhost",
+  // The server's own mail program, for example /usr/sbin/sendmail on cPanel. With it, staff can email from their own company address.
+  SENDMAIL: env.SENDMAIL || "",
   // Text messages for password reset codes, through Africa's Talking. Leave empty for no SMS.
   SMS_USERNAME: env.SMS_USERNAME || "",
   SMS_API_KEY: env.SMS_API_KEY || "",
@@ -33,6 +35,7 @@ export const config = {
   BCRYPT_ROUNDS: Number(env.BCRYPT_ROUNDS || 12),
   // Client documents are never served by URL; they go through a route that checks access.
   DOCS_DIR: env.DOCS_DIR || path.join(ROOT, "data", "documents"),
+  BACKUP_DIR: env.BACKUP_DIR || "", // where the nightly copies go, to show the last one; default ~/backups/system
   SESSION_HOURS: 4, // signed out after 4 hours without activity
 };
 

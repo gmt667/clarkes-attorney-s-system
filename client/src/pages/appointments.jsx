@@ -57,7 +57,7 @@ function AppointmentFormBody({ id, appt, initial, options }) {
   });
   return (
     <>
-      <Head title={id ? "Appointment" : "New appointment"} />
+      <Head title={id ? "Appointment" : "New appointment"}>{appt?.email && <Link className="btn quiet" to={`/email?appointment=${id}`}>Email</Link>}</Head>
       {appt?.from_website && <p className="msg info">Requested online on {fmt(appt.created_at, "j F Y, H:i")}.
         {appt.preferred && ` Preferred date: ${fmt(appt.preferred, "l j F Y")}.`} Choose one or more lawyers and a time and set the status to Confirmed, then phone the person to tell them.</p>}
       <form className="card" onSubmit={submit} noValidate>

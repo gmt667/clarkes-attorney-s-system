@@ -50,11 +50,17 @@ async function fullInvoice(u, rawId) {
   return inv;
 }
 
+/** The PDF, if this person may see the invoice. A draft or cancelled one is not for clients, so it cannot be emailed. */
+export async function invoiceFile(u, rawId, loaded) {
+  const invoice = loaded || await fullInvoice(u, rawId);
+  if (!loaded && invoice.status !== "issued") throw new HttpError(400, "Only an issued invoice can be emailed.");
+  return { invoice, name: `Invoice ${invoice.number.replace(/[^\w.-]+/g, "-")}.pdf`, make: async () => invoicePdf(invoice, await one("SELECT * FROM firm_settings WHERE id = 1")) };
+}
+
 // The invoice as a PDF file to download, attach to an email or send on WhatsApp.
 r.get("/:id/pdf", see, async (req, res) => {
   const inv = await fullInvoice(req.user, req.params.id);
-  const pdf = await invoicePdf(inv, await one("SELECT * FROM firm_settings WHERE id = 1"));
-  const name = `Invoice ${inv.number.replace(/[^\w.-]+/g, "-")}.pdf`;
+  const { name, make } = await invoiceFile(req.user, req.params.id, inv), pdf = await make();
   res.set({ "Content-Type": "application/pdf", "Content-Disposition": `${req.query.view ? "inline" : "attachment"}; filename="${name}"` });
   res.send(pdf);
 });

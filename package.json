@@ -11,6 +11,7 @@
     "setup": "node server/scripts/setup.js",
     "migrate": "node server/scripts/migrate.js",
     "create-admin": "node server/scripts/create-admin.js",
+    "add-staff": "node server/scripts/add-staff.js",
     "seed:demo": "node server/scripts/seed-demo.js",
     "reminders": "node server/scripts/send-reminders.js",
     "backup": "node server/scripts/backup.js",

@@ -215,6 +215,7 @@ function Doc({ doc, reload }) {
           <a className="btn quiet" href={`/api/documents/${doc.id}/export/xlsx`}>Download Excel</a>
           <a className="btn quiet" href={`/api/documents/${doc.id}/export/csv`}>CSV</a>
         </>}
+        <button className="btn quiet" type="button" onClick={() => saver.flush().then(() => navigate(`/email?document=${doc.id}`))}>Email it</button>
         {doc.can_delete && <button className="btn quiet danger" type="button" onClick={remove}>Delete</button>}
       </Head>
       {error && <p className="msg error" role="alert">{error}</p>}

@@ -26,6 +26,7 @@ const { abilities, prefsOf, isQuiet } = await import("../../shared/choices.js");
 const { pool, one, q, nextNumber } = await import("../db.js");
 const { hashPassword } = await import("../auth.js");
 const { totp, base32 } = await import("../twofactor.js");
+const { setSenders } = await import("../notify.js");
 const { sendReminders } = await import("../scripts/send-reminders.js");
 const { localDate, addDays, fromLocal, toLocalInput } = await import("../../shared/time.js");
 
@@ -201,6 +202,96 @@ test("everyone has their own settings, and changes only their own", async () => 
   const night = prefsOf(PREF), day = prefsOf({ quiet: true, quiet_from: "12:00", quiet_to: "13:00" });
   assert.deepEqual(["19:29", "19:30", "23:59", "05:59", "06:00"].map(t => isQuiet(night, t)), [false, true, true, true, false]);
   assert.deepEqual([isQuiet(day, "12:30"), isQuiet(day, "13:00"), isQuiet(prefsOf({}), "23:00")], [true, false, false]);
+});
+
+test("everyone emails from their own company address", async () => {
+  const mails = [];
+  setSenders({ staffEmail: { sendMail: async m => { if (m.to[0].startsWith("fail")) throw new Error("no"); mails.push(m); } } });
+  try {
+    await q("INSERT INTO users (username, first_name, role, email, password) SELECT 'proc', 'Proc', 'process', 'proc@example.com', password FROM users WHERE username = 'pat'");
+    U.process = await one("SELECT * FROM users WHERE username = 'proc'");
+    const msg = { to: "Client <a@b.mw>, C@d.mw; a@b.mw", cc: "c@d.mw, e@f.mw", subject: "Hello", body: "Text", copy: "1" };
+    for (const who of ["partner", "lawyer", "secretary", "accounts", "process"]) {
+      const s = await as(who);
+      assert.equal((await s.get("/email")).body.from, U[who].email);
+      // A different sender in the form is ignored.
+      assert.equal((await s.upload("/email", { ...msg, from: "boss@example.com" })).status, 201, who);
+      const m = mails.at(-1);
+      assert.deepEqual([m.from.address, m.envelope.from, m.to, m.cc, m.envelope.to, m.bcc], [U[who].email, U[who].email, ["a@b.mw", "c@d.mw"], ["e@f.mw"], ["a@b.mw", "c@d.mw", "e@f.mw", U[who].email], undefined]);
+    }
+    const s = await as("lawyer"), o = await as("other"), acc = await as("accounts"), n = mails.length;
+    const errs = async (x, file) => (await s.upload("/email", { ...msg, ...x }, file)).body.errors || {};
+    assert.ok((await errs({ to: "" })).to);
+    assert.ok((await errs({ to: "not an address" })).to);
+    assert.ok((await errs({ cc: "a@b.mw\r\nBcc: x@y.mw" })).cc);
+    assert.ok((await errs({ to: Array.from({ length: 26 }, (_, i) => `p${i}@x.mw`).join(","), cc: "" })).to);
+    assert.ok((await errs({ subject: "" })).subject);
+    assert.ok((await errs({}, { name: "run.exe", data: Buffer.from("x") })).files);
+    assert.equal((await s.upload("/email", { ...msg, to: "fail@x.mw" })).status, 502);
+    assert.equal(mails.length, n);
+    // Attachments: only what the person may open.
+    const i = await invoice("issued"), draft = await invoice();
+    const doc = await one("INSERT INTO documents (matter_id, title, kind, body, uploaded_by) VALUES ($1, 'Advice', 'letter', '<p>Hi</p>', $2) RETURNING id", [m.id, U.lawyer.id]);
+    await q("UPDATE clients SET email = 'mine@client.mw' WHERE id = $1", [c.id]);
+    assert.equal((await s.get(`/email/draft?invoice=${i.id}`)).body.to, "mine@client.mw");
+    assert.equal((await s.get(`/email/draft?case=${m.id}`)).body.to, "mine@client.mw");
+    assert.equal((await s.upload("/email", { ...msg, invoice: i.id }, { name: "notes.txt", data: Buffer.from("n") })).status, 201);
+    assert.deepEqual(mails.at(-1).attachments.map(a => a.filename), [`Invoice ${i.number.replace(/\//g, "-")}.pdf`, "notes.txt"]);
+    assert.equal(mails.at(-1).attachments[0].content.subarray(0, 4).toString(), "%PDF");
+    assert.equal((await s.upload("/email", { ...msg, document: doc.id })).status, 201);
+    assert.equal(mails.at(-1).attachments[0].filename, "Advice.docx");
+    assert.equal((await s.upload("/email", { ...msg, invoice: draft.id })).status, 400);
+    for (const x of [`invoice=${i.id}`, `document=${doc.id}`, `case=${m.id}`, `client=${c.id}`]) assert.equal((await o.get(`/email/draft?${x}`)).status, 404, x);
+    assert.equal((await o.upload("/email", { ...msg, document: doc.id })).status, 404);
+    assert.equal((await acc.upload("/email", { ...msg, document: doc.id })).status, 404);
+    assert.ok(!JSON.stringify((await o.get("/email")).body.contacts).includes("mine@client.mw"));
+    // What was sent is for the sender only.
+    const mine = (await s.get("/email")).body.sent;
+    assert.equal((await s.get(`/email/sent/${mine[0].id}`)).body.body, "Text");
+    assert.equal((await (await as("partner")).get(`/email/sent/${mine[0].id}`)).status, 404);
+    await q("UPDATE sent_emails SET people = 99 WHERE id = $1", [mine[0].id]);
+    assert.match((await errs({}))._, /100 people an hour/);
+    await q("UPDATE users SET email = 'law@gmail.com' WHERE id = $1", [U.lawyer.id]);
+    assert.equal((await s.upload("/email", msg)).status, 400);
+    assert.equal((await anon().get("/email")).status, 401);
+    setSenders();
+    assert.equal((await o.upload("/email", msg)).status, 503);
+  } finally { setSenders(); }
+});
+
+test("IT looks after accounts and the system, and sees nothing of the cases", async () => {
+  await q("INSERT INTO users (username, first_name, role, email, password) SELECT 'tech', 'Tech', 'it', 'tech@example.com', password FROM users WHERE username = 'pat'");
+  U.it = await one("SELECT * FROM users WHERE username = 'tech'");
+  const s = await as("it"), p = await as("partner"), sec = await as("secretary"), e = await event(), i = await invoice("issued");
+  for (const url of ["/staff", "/activity", "/website", "/dashboard", "/email", "/my-settings"]) assert.equal((await s.get(url)).status, 200, url);
+  for (const url of ["/firm", "/invoices", "/calendar", "/documents", "/appointments", "/conflicts?q=zebra", "/matters/options", `/matters/${m.id}`, `/clients/${c.id}`, `/dates/${e.id}`, `/invoices/${i.id}`]) assert.ok([403, 404].includes((await s.get(url)).status), url);
+  assert.equal((await s.post("/clients", { name: "x", kind: "person" })).status, 403);
+  await q("UPDATE matters SET lead_id = $1 WHERE id = $2", [U.it.id, m2.id]); // even if they once led one
+  assert.equal((await s.get(`/matters/${m2.id}`)).status, 404);
+  await sec.get("/conflicts?q=zebra");
+  await sec.post(`/matters/${m.id}/notes`, { text: "x" });
+  const { body: d } = await s.get("/dashboard");
+  assert.ok(d.system.database > 0 && d.system.staff.length === 6 && d.system.online >= 1);
+  assert.ok(!/zebra|My case|Secret case|CA.T|Mine Ltd|totp_secret/i.test(JSON.stringify([d, (await s.get("/activity")).body, (await s.get("/search?q=case")).body.matters, (await s.get("/email")).body.contacts])));
+  assert.equal((await p.get("/dashboard")).body.system, undefined);
+  // Accounts, but not the top ones.
+  const person = { first_name: "New", username: "new", email: "new@example.com", role: "secretary", is_active: true, new_password: "another-phrase-77" };
+  const { id } = (await s.post("/staff", person)).body;
+  for (const role of ["partner", "admin"]) {
+    assert.ok((await s.post("/staff", { ...person, username: "n2", email: "n2@example.com", role })).body.errors.role, role);
+    assert.ok((await s.put(`/staff/${U.it.id}`, { ...person, username: "tech", email: "tech@example.com", new_password: "", role })).body.errors.role);
+  }
+  assert.equal((await s.put(`/staff/${U.partner.id}`, { ...person, username: "pat", email: "pat@example.com" })).status, 403);
+  for (const act of ["password", "suspend", "two-factor-off"]) assert.equal((await s.post(`/staff/${U.partner.id}/${act}`)).status, 403, act);
+  assert.equal((await s.raw("delete", `/staff/${U.partner.id}`)).status, 403);
+  assert.equal((await s.post(`/staff/${U.lawyer.id}/password`)).status, 200);
+  assert.deepEqual((await p.get("/notifications")).body.rows.filter(n => n.url.startsWith("/staff/")).map(n => n.title), ["Password reset for law", "New staff account: new, Secretary / reception"]);
+  assert.equal((await as("accounts").then(a => a.get("/staff"))).status, 403);
+  // Someone who has left does not keep the address, and cannot come back onto it.
+  await s.post(`/staff/${id}/suspend`);
+  assert.equal((await s.post("/staff", { ...person, username: "next" })).status, 201);
+  assert.equal((await s.post(`/staff/${id}/reactivate`)).status, 409);
+  assert.ok(!JSON.stringify((await sec.get("/dates/options")).body).includes("Tech"));
 });
 
 test("changes need the office header", async () => {

@@ -9,6 +9,7 @@ export const ROLES = [
   ["intern", "Intern"],
   ["process", "Process server"],
   ["logistics", "Logistics"],
+  ["it", "IT support"],
 ];
 export const CLIENT_KINDS = [["person", "Individual"], ["org", "Company or organisation"]];
 export const AREAS = [
@@ -35,18 +36,21 @@ export function abilities(role) {
   const legal = ["partner", "admin", "lawyer", "secretary"].includes(role);
   return {
     administers: ["partner", "admin"].includes(role),
+    managesStaff: ["partner", "admin", "it"].includes(role), // IT not for partners and administrators: see mayManage in server/routes/admin.js
+    runsSystem: role === "it",
+    noCases: ["process", "logistics", "it"].includes(role), // no case files, clients or documents
     seesAllMatters: ["partner", "admin", "secretary", "accounts"].includes(role),
     tasksOnly: ["process", "logistics"].includes(role), // sees only the tasks given to them: no cases, clients or documents
     seesCaseWork: legal || role === "intern", // notes, documents, dates; an intern only on cases they are added to
     editsCases: legal,
     managesClients: legal || role === "accounts",
-    seesDates: role !== "accounts",
+    seesDates: !["accounts", "it"].includes(role),
     managesDates: legal, // others can only record the outcome of what is assigned to them
-    usesDocuments: !["process", "logistics"].includes(role),
+    usesDocuments: !["process", "logistics", "it"].includes(role),
     seesInvoices: ["partner", "admin", "lawyer", "accounts"].includes(role),
     managesInvoices: ["partner", "admin", "accounts"].includes(role),
     seesAppointments: legal,
-    postsToWebsite: ["partner", "admin", "secretary"].includes(role),
+    postsToWebsite: ["partner", "admin", "secretary", "it"].includes(role),
   };
 }
 

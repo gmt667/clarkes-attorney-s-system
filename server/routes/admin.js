@@ -2,7 +2,8 @@
 import express from "express";
 import { all, one, q, tx, params, paged, log } from "../db.js";
 import { Form, HttpError, Invalid, notFound, toId } from "../check.js";
-import { allow } from "../access.js";
+import { activityVis, allow } from "../access.js";
+import { tell } from "../notices.js";
 import { hashPassword, passwordProblems, tempPassword } from "../auth.js";
 import { turnOff } from "../twofactor.js";
 import { config } from "../config.js";
@@ -10,12 +11,24 @@ import { ROLES, abilities, label } from "../../shared/choices.js";
 
 const r = express.Router();
 export default r;
-const admin = allow("administers");
+const admin = allow("administers"), staffAdmin = allow("managesStaff");
+
+const TOP = ["partner", "admin"];
+/** IT looks after everyone's account except those of partners and administrators, who can open every case. */
+function mayManage(me, role) {
+  if (!me.can.administers && TOP.includes(role)) throw new HttpError(403, "Only an administrator or partner can change this account.");
+}
+/** When IT adds an account or opens one up, the administrators and partners are told, so it never happens unseen. */
+async function tellTop(me, title, id) {
+  if (me.can.administers) return;
+  const people = await all("SELECT id FROM users WHERE is_active AND role IN ('partner', 'admin')");
+  await tell(people.map(p => p.id), { key: `it:${id}:${Date.now()}`, title, body: `By ${me.name}`, url: `/staff/${id}` });
+}
 
 const STAFF = "SELECT id, username, first_name, last_name, email, phone, role, is_active, must_change_password, last_login, totp_secret IS NOT NULL AS two_factor, uname(u) AS name FROM users u";
 const staffOut = s => ({ ...s, role_label: label(ROLES, s.role) });
 
-r.get("/staff", admin, async (req, res) => {
+r.get("/staff", staffAdmin, async (req, res) => {
   res.json({ staff: (await all(`${STAFF} ORDER BY is_active DESC, first_name, last_name, username`)).map(staffOut) });
 });
 
@@ -38,44 +51,51 @@ async function hasWork(id) {
   return false;
 }
 
-r.get("/staff/:id", admin, async (req, res) => {
+r.get("/staff/:id", staffAdmin, async (req, res) => {
   const s = await staffById(req.params.id);
-  res.json({ staff: { ...staffOut(s), can_delete: s.id !== req.user.id && !(await hasWork(s.id)) } });
+  res.json({ staff: { ...staffOut(s), locked: !req.user.can.administers && TOP.includes(s.role), can_delete: s.id !== req.user.id && !(await hasWork(s.id)) } });
 });
 
 /** A new temporary password, shown once. They must choose their own at next sign-in; other sign-ins end. */
-r.post("/staff/:id/password", admin, async (req, res) => {
+r.post("/staff/:id/password", staffAdmin, async (req, res) => {
   const s = await staffById(req.params.id);
+  mayManage(req.user, s.role);
   if (s.id === req.user.id) throw new HttpError(400, "Change your own password from Change password in your menu.");
   const pw = tempPassword(s);
   await q("UPDATE users SET password = $1, must_change_password = true WHERE id = $2", [await hashPassword(pw), s.id]);
   await q("UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL", [s.id]);
   await q("DELETE FROM login_failures WHERE username = $1", [s.username]); // also lifts a sign-in lock
   await log(req.user.id, `Reset the password of staff account ${s.username}`);
+  await tellTop(req.user, `Password reset for ${s.name}`, s.id);
   res.json({ staff: staffOut(s), password: pw });
 });
 
 /** For someone who lost their phone and their backup codes. */
-r.post("/staff/:id/two-factor-off", admin, async (req, res) => {
+r.post("/staff/:id/two-factor-off", staffAdmin, async (req, res) => {
   const s = await staffById(req.params.id);
+  mayManage(req.user, s.role);
   if (s.id === req.user.id) throw new HttpError(400, "Turn off your own from Two-factor sign-in in your menu.");
   await turnOff(s.id);
   await log(req.user.id, `Turned off two-factor sign-in for staff account ${s.username}`);
+  await tellTop(req.user, `Two-factor sign-in turned off for ${s.name}`, s.id);
   res.json({ message: `${s.name} can now sign in with only the password. Ask them to turn two-factor sign-in on again.` });
 });
 
-r.post(["/staff/:id/suspend", "/staff/:id/reactivate"], admin, async (req, res) => {
+r.post(["/staff/:id/suspend", "/staff/:id/reactivate"], staffAdmin, async (req, res) => {
   const s = await staffById(req.params.id);
   const on = req.path.endsWith("/reactivate");
+  mayManage(req.user, s.role);
   if (s.id === req.user.id) throw new HttpError(400, "You cannot suspend your own account.");
+  if (on && s.email && await emailTaken(s.email, s.id)) throw new HttpError(409, `${s.email} now belongs to another account. Change the email here first.`);
   await q("UPDATE users SET is_active = $1 WHERE id = $2", [on, s.id]);
   await log(req.user.id, `${on ? "Reactivated" : "Suspended"} staff account ${s.username}`);
   res.json({ message: on ? `${s.name} can sign in again.` : `${s.name} is suspended and signed out. Their work stays on file.` });
 });
 
 /** Only for an account with no work on file, such as one made by mistake. Anyone else is suspended instead. */
-r.delete("/staff/:id", admin, async (req, res) => {
+r.delete("/staff/:id", staffAdmin, async (req, res) => {
   const s = await staffById(req.params.id);
+  mayManage(req.user, s.role);
   if (s.id === req.user.id) throw new HttpError(400, "You cannot delete your own account.");
   const refused = new HttpError(409, `${s.name} has work on file (clients, cases, documents, dates or invoices), so the account cannot be deleted. Suspend it instead.`);
   if (await hasWork(s.id)) throw refused;
@@ -93,6 +113,8 @@ r.delete("/staff/:id", admin, async (req, res) => {
   res.json({ message: `The account of ${s.name} is deleted.` });
 });
 
+const emailTaken = (email, id) => one("SELECT 1 FROM users WHERE is_active AND lower(email) = lower($1) AND id <> $2", [email, id || 0]);
+
 async function saveStaff(req, existing) {
   const me = req.user;
   const f = new Form(req.body);
@@ -104,13 +126,14 @@ async function saveStaff(req, existing) {
   else if (username && (await one("SELECT 1 FROM users WHERE username = $1 AND id <> $2", [username, existing?.id || 0])))
     f.err("username", "That username is taken.");
   f.choice("role", ROLES, { def: "lawyer" });
+  if (!me.can.administers && TOP.includes(f.data.role)) f.err("role", "Only an administrator or partner can give this role.");
   // Every account uses the person's company email, so reminders reach them and nobody signs up with a private address.
   const email = f.email("email").toLowerCase();
   f.data.email = email;
   const domain = config.COMPANY_EMAIL_DOMAIN;
   if (!email) f.err("email", `Enter their company email address, ending in @${domain}.`);
   else if (!f.errors.email && !email.endsWith(`@${domain}`)) f.err("email", `Use their company email address, ending in @${domain}.`);
-  else if (await one("SELECT 1 FROM users WHERE lower(email) = $1 AND id <> $2", [email, existing?.id || 0]))
+  else if (await emailTaken(email, existing?.id)) // someone who has left does not keep the address
     f.err("email", "Another staff account already uses this email address.");
   f.str("phone", { max: 30 });
   f.bool("is_active");
@@ -120,8 +143,8 @@ async function saveStaff(req, existing) {
     const problems = passwordProblems(pw, f.data);
     if (problems.length) f.err("new_password", problems.join(" "));
   }
-  if (existing && existing.id === me.id && (!abilities(f.data.role).administers || !f.data.is_active))
-    f.err("_", "You cannot remove your own administrator access.");
+  if (existing && existing.id === me.id && ((me.can.administers ? !abilities(f.data.role).administers : f.data.role !== me.role) || !f.data.is_active))
+    f.err("_", "You cannot change your own role or suspend yourself.");
   const d = f.done();
   const sets = ["first_name", "last_name", "username", "role", "email", "phone", "is_active"];
   const vals = sets.map(k => d[k]);
@@ -137,15 +160,17 @@ async function saveStaff(req, existing) {
     id = (await one(`INSERT INTO users (${sets.join(", ")}, password, must_change_password) VALUES (${vals.map((_, i) => `$${i + 1}`).join(", ")}, true) RETURNING id`, vals)).id;
   }
   await log(me.id, `${existing ? "Edited" : "Added"} staff account ${d.username} (${label(ROLES, d.role)})`);
+  if (!existing || pw || existing.role !== d.role) await tellTop(me, existing ? `Staff account changed: ${d.username}` : `New staff account: ${d.username}, ${label(ROLES, d.role)}`, id);
   // Changing your own password here signs you out, as it would on any other device.
   return { id, relogin: Boolean(pw && existing && existing.id === me.id) };
 }
 
-r.post("/staff", admin, async (req, res) => res.status(201).json(await saveStaff(req)));
-r.put("/staff/:id", admin, async (req, res) => {
+r.post("/staff", staffAdmin, async (req, res) => res.status(201).json(await saveStaff(req)));
+r.put("/staff/:id", staffAdmin, async (req, res) => {
   const id = toId(req.params.id);
-  const s = id && (await one("SELECT id FROM users WHERE id = $1", [id]));
+  const s = id && (await one("SELECT id, role FROM users WHERE id = $1", [id]));
   if (!s) throw notFound();
+  mayManage(req.user, s.role);
   res.json(await saveStaff(req, s));
 });
 
@@ -170,7 +195,7 @@ r.put("/firm", admin, async (req, res) => {
   res.json({ firm: await one("SELECT * FROM firm_settings WHERE id = 1") });
 });
 
-r.get("/activity", admin, async (req, res) => {
+r.get("/activity", staffAdmin, async (req, res) => {
   const P = params();
-  res.json(await paged("SELECT a.id, a.at, a.action, uname(u) AS who FROM audit_log a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.id DESC", P, req.query.page, 50));
+  res.json(await paged(`SELECT a.id, a.at, a.action, uname(u) AS who FROM audit_log a LEFT JOIN users u ON u.id = a.user_id WHERE ${activityVis(req.user, P)} ORDER BY a.id DESC`, P, req.query.page, 50));
 });

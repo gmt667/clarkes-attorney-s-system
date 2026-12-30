@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { ROLES } from "../../../shared/choices.js";
 import { localDate } from "../../../shared/time.js";
 import { PostPicture } from "./website.jsx";
-import { Agenda, Head, InvoicesTable, Loaded, MattersTable, fmt, mwk, useLoad, useUser } from "../ui.jsx";
+import { Tag, Agenda, Head, InvoicesTable, Loaded, MattersTable, fmt, mwk, useLoad, useUser } from "../ui.jsx";
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -13,7 +13,7 @@ export function Dashboard() {
   const state = useLoad("/dashboard");
   const { reload } = state;
   useEffect(() => { window.addEventListener("office-news", reload); return () => window.removeEventListener("office-news", reload); }, [reload]);
-  const Page = { partner: PartnerToday, admin: AdminToday, lawyer: LawyerToday, secretary: SecretaryToday, accounts: AccountsToday, intern: InternToday, process: ProcessToday, logistics: LogisticsToday }[u.role];
+  const Page = { partner: PartnerToday, admin: AdminToday, lawyer: LawyerToday, secretary: SecretaryToday, accounts: AccountsToday, intern: InternToday, process: ProcessToday, logistics: LogisticsToday, it: ITToday }[u.role];
   return <Loaded state={state}>{d => <Page d={d} />}</Loaded>;
 }
 
@@ -139,6 +139,44 @@ function AdminToday({ d }) {
             <p><Link to="/staff">All staff</Link></p></section>
           <RecentActivity d={d} />
         </div>
+      </div>
+    </>
+  );
+}
+
+const size = n => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`);
+/** [good, name, what it is now] */
+function checks(s) {
+  const old = s.backup && Date.now() - new Date(s.backup) > 26 * 3600000, full = s.disk && s.disk.free < Math.min(5e9, s.disk.total * 0.1);
+  return [
+    [s.backup && !old, "Last nightly backup", s.backup ? fmt(s.backup, "j M Y, H:i") : "None found"],
+    [s.disk && !full, "Free space on the server", s.disk ? `${size(s.disk.free)} of ${size(s.disk.total)}` : "Not known"],
+    [s.staff_email, "Staff can send email", s.staff_email ? "Yes" : "Not set up"],
+    [s.system_email, "Reminders and password links by email", s.system_email ? "Yes" : "Not set up"],
+  ];
+}
+// IT support: accounts, sign-in and the server. Nothing about cases or clients.
+function ITToday({ d }) {
+  const s = d.system, no2 = s.staff.filter(x => !x.two_factor).length;
+  return (
+    <>
+      <Head title="Dashboard" sub={fmt(d.today, "l j F Y")}><Link className="btn" to="/staff/new">New staff account</Link><Link className="btn quiet" to="/staff">Staff</Link><PostPicture /></Head>
+      <section className="card figures grid">
+        <Fig to="/staff" value={s.staff.length} text={`active account${s.staff.length === 1 ? "" : "s"}`} /><Fig to="/staff" value={s.online} text="signed in now" />
+        <Fig to="/staff" value={s.failures} text="wrong sign-ins, last 24 hours" /><Fig to="/staff" value={no2} text="without two-factor sign-in" />
+      </section>
+      <ForgottenPasswords d={d} />
+      {s.locked.length > 0 && <section className="card alert"><h2>Locked out</h2><p className="dim">Too many wrong passwords. It opens again after 15 minutes, or when you reset their password.</p>
+        <ul className="plain">{s.locked.map(x => <li key={x.id}><Link to={`/staff/${x.id}`}>{x.name}</Link><span className="dim">Last try {fmt(x.at, "H:i")}</span></li>)}</ul></section>}
+      <div className="cols even">
+        <section className="card"><h2>System check</h2><ul className="plain checks">{checks(s).map(([ok, name, now]) => <li key={name}><Tag cls={ok ? "open" : "overdue"}>{ok ? "Good" : "Look at this"}</Tag><span><b>{name}</b><span className="dim">{now}</span></span></li>)}</ul></section>
+        <section className="card"><h2>About the system</h2><dl><div><dt>Version</dt><dd>{s.version || "Not known"}</dd></div><div><dt>Running since</dt><dd>{fmt(s.started, "j M Y, H:i")}</dd></div>
+          <div><dt>Database</dt><dd>{size(s.database)}</dd></div><div><dt>Node.js</dt><dd>{s.node}</dd></div></dl></section>
+      </div>
+      <div className="cols">
+        <section className="card"><h2>Who has signed in</h2><div className="scroll"><table><thead><tr><th>Name</th><th>Role</th><th>Last sign-in</th><th>Two-factor</th></tr></thead>
+          <tbody>{s.staff.map(x => <tr key={x.id}><td><Link to={`/staff/${x.id}`}>{x.name}</Link></td><td>{ROLES.find(r => r[0] === x.role)?.[1]}</td><td>{x.last_login ? fmt(x.last_login, "j M Y, H:i") : "Never"}</td><td>{x.two_factor ? "On" : "Off"}</td></tr>)}</tbody></table></div></section>
+        <RecentActivity d={d} />
       </div>
     </>
   );

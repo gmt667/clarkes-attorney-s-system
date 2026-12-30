@@ -76,7 +76,7 @@ function Account({ d, reload }) {
       <section className="card"><h2>My account</h2>
         <dl><div><dt>Name</dt><dd>{d.me.name}</dd></div><div><dt>Role</dt><dd>{d.me.role_label}</dd></div>
           <div><dt>Username</dt><dd>{d.me.username}</dd></div><div><dt>Company email</dt><dd>{d.me.email || "None"}</dd></div></dl>
-        {user.can.administers ? <p><Link to={`/staff/${user.id}`}>Change these</Link></p> : <p className="dim">To change these, ask the administrator.</p>}
+        {user.can.managesStaff ? <p><Link to={`/staff/${user.id}`}>Change these</Link></p> : <p className="dim">To change these, ask the administrator.</p>}
       </section>
       <section className="card"><h2>Security</h2>
         <ul className="plain">
