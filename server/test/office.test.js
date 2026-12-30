@@ -217,6 +217,7 @@ test("everyone emails from their own company address", async () => {
       // A different sender in the form is ignored.
       assert.equal((await s.upload("/email", { ...msg, from: "boss@example.com" })).status, 201, who);
       const m = mails.at(-1);
+      assert.ok(m.text.startsWith("Text") && m.text.includes("Legal Practitioners and Consultants") && m.html.includes("cid:firm-logo") && m.attachments.some(x => x.cid === "firm-logo"));
       assert.deepEqual([m.from.address, m.envelope.from, m.to, m.cc, m.envelope.to, m.bcc], [U[who].email, U[who].email, ["a@b.mw", "c@d.mw"], ["e@f.mw"], ["a@b.mw", "c@d.mw", "e@f.mw", U[who].email], undefined]);
     }
     const s = await as("lawyer"), o = await as("other"), acc = await as("accounts"), n = mails.length;
@@ -236,7 +237,7 @@ test("everyone emails from their own company address", async () => {
     assert.equal((await s.get(`/email/draft?invoice=${i.id}`)).body.to, "mine@client.mw");
     assert.equal((await s.get(`/email/draft?case=${m.id}`)).body.to, "mine@client.mw");
     assert.equal((await s.upload("/email", { ...msg, invoice: i.id }, { name: "notes.txt", data: Buffer.from("n") })).status, 201);
-    assert.deepEqual(mails.at(-1).attachments.map(a => a.filename), [`Invoice ${i.number.replace(/\//g, "-")}.pdf`, "notes.txt"]);
+    assert.deepEqual(mails.at(-1).attachments.filter(a => !a.cid).map(a => a.filename), [`Invoice ${i.number.replace(/\//g, "-")}.pdf`, "notes.txt"]);
     assert.equal(mails.at(-1).attachments[0].content.subarray(0, 4).toString(), "%PDF");
     assert.equal((await s.upload("/email", { ...msg, document: doc.id })).status, 201);
     assert.equal(mails.at(-1).attachments[0].filename, "Advice.docx");

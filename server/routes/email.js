@@ -1,9 +1,10 @@
 // Email from the system. Each person writes from their own company address, set on their staff account, and replies go to
 // their own mailbox. The server's mail program sends it, so nobody's email password is kept here.
+import fs from "node:fs";
 import path from "node:path";
 import express from "express";
 import multer from "multer";
-import { config } from "../config.js";
+import { config, ROOT } from "../config.js";
 import { all, one, q, params, log } from "../db.js";
 import { Form, HttpError, Invalid, notFound, toId, REQUIRED } from "../check.js";
 import { apptVis, clientVis, matterVis } from "../access.js";
@@ -11,11 +12,22 @@ import { canStaffEmail, sendStaffEmail } from "../notify.js";
 import { invoiceFile } from "./invoices.js";
 import { documentFile } from "./docs.js";
 import { ALLOWED_FILES } from "../../shared/choices.js";
+import { SIGNATURE } from "../../shared/signature.js";
 import { fmt, mwk } from "../../shared/time.js";
 
 const MAX_MB = 15, MAX_FILES = 5, MAX_PEOPLE = 25, MAX_HOUR = 100;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_MB * 1024 * 1024, files: MAX_FILES, fields: 12, fieldSize: 200 * 1024 } }).any();
 const ADDRESS = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i;
+
+const LOGO = () => ({ filename: "clarkes-logo.png", content: fs.readFileSync(path.join(ROOT, "client", "public", "signature-logo.png")), cid: "firm-logo", contentDisposition: "inline" });
+const escape = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const block = (s, style) => `<div style="white-space:pre-wrap;${style}">${escape(s)}</div>`;
+/** The message with the firm's logo and signature under it, as plain text and as a formatted copy. */
+const signed = body => ({
+  text: `${body.trimEnd()}\n\n-- \n${SIGNATURE}\n`,
+  html: `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1c2430">${block(body.trimEnd(), "")}`
+    + `<p style="margin:24px 0 12px"><img src="cid:firm-logo" width="180" alt="Clarkes Attorneys"></p>${block(SIGNATURE, "font-size:12px;color:#5b6675")}</div>`,
+});
 
 const r = express.Router();
 export default r;
@@ -27,8 +39,7 @@ r.get("/email", async (req, res) => {
   const u = req.user, P = params();
   const contacts = await all(`SELECT c.name, c.email FROM clients c WHERE c.email <> '' AND ${clientVis(u, "c", P)} ORDER BY c.name LIMIT 500`, P.values);
   const sent = await all("SELECT id, recipients, subject, at FROM sent_emails WHERE user_id = $1 ORDER BY id DESC LIMIT 30", [u.id]);
-  const firm = await one("SELECT name, phone FROM firm_settings WHERE id = 1");
-  res.json({ from: ownAddress(u), ready: canStaffEmail(), domain: config.COMPANY_EMAIL_DOMAIN, contacts, sent, signature: ["", "", "Kind regards,", u.name, u.role_label, firm.name, firm.phone].join("\n") });
+  res.json({ from: ownAddress(u), ready: canStaffEmail(), domain: config.COMPANY_EMAIL_DOMAIN, contacts, sent, signature: ["", "", "Kind regards,", u.name, u.role_label].join("\n") });
 });
 
 /** What to start with when Email is pressed on a client, case, appointment, invoice or document. */
@@ -95,7 +106,7 @@ r.post("/email", async (req, res) => {
   // Their own copy goes only in the delivery list, not in the message, so the other people do not see it
   const bcc = ["1", "true", "on"].includes(String(req.body.copy || "")) && ![...to, ...cc].includes(from) ? [from] : [];
   try {
-    await sendStaffEmail({ from: { name: u.name, address: from }, to, cc, subject, text: body, attachments: files, envelope: { from, to: [...to, ...cc, ...bcc] } });
+    await sendStaffEmail({ from: { name: u.name, address: from }, to, cc, subject, ...signed(body), attachments: [...files, LOGO()], envelope: { from, to: [...to, ...cc, ...bcc] } });
   } catch (e) {
     console.error("Email from", from, "failed:", e.message);
     throw new HttpError(502, "The email was not sent. Your message is still here: try again in a few minutes.");

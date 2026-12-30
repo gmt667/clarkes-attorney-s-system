@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api } from "../api.js";
+import { SIGNATURE } from "../../../shared/signature.js";
 import { Fields, Head, Loaded, fmt, lines, useForm, useGo, useLoad } from "../ui.jsx";
 
 const ABOUT = ["client", "case", "appointment", "invoice", "document"];
@@ -53,6 +54,8 @@ function Compose({ d, start, about, id, reload }) {
             { name: "subject", label: "Subject", required: true, wide: true },
             { name: "body", label: "Message", type: "textarea", required: true },
           ]} />
+          <details className="signature"><summary>The firm's logo and signature are added under your message</summary>
+            <div><img src="/signature-logo.png" width="180" alt="Clarkes Attorneys" /><p>{SIGNATURE}</p></div></details>
           {attached && <p className="attached">Attached: <b>{attached}</b> <button className="link" type="button" onClick={() => setAttached(null)}>Remove</button></p>}
           <div className={`field${form.errors?.files ? " bad" : ""}`}><label htmlFor="e-files">Attach files <span className="opt">optional</span></label>
             <input id="e-files" key={round} type="file" multiple onChange={e => setFiles([...e.target.files])} aria-describedby="e-files-help" />
