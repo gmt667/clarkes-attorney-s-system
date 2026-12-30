@@ -8,6 +8,7 @@ import { fmt, fromLocal, localDate } from "../../shared/time.js";
 const r = express.Router();
 export default r;
 const see = allow("seesAppointments");
+const MAX_MESSAGE = 4200; // the website's contact form: a subject of 160 and a message of 4000
 
 async function getAppt(u, rawId) {
   const id = toId(rawId);
@@ -60,7 +61,7 @@ async function readAppt(u, body, a) {
   f.datetime("start", { required: false });
   f.int("minutes", { min: 10, max: 480, def: 30 });
   f.choice("status", APPT_STATUS, { def: "confirmed" });
-  f.str("message", { max: 1000 });
+  f.str("message", { max: MAX_MESSAGE });
   const d = f.data;
   if (u.role === "lawyer" && !d.lawyer_id && !f.errors.lawyer_id) f.err("lawyer_id", "Choose yourself.");
   if (!f.ok()) f.done();
@@ -118,7 +119,7 @@ publicRoutes.post("/book", async (req, res) => {
   f.email("email");
   f.choice("area", AREAS, { def: "other" });
   f.date("preferred", { required: false });
-  f.str("message", { max: 1000 });
+  f.str("message", { max: MAX_MESSAGE });
   if (f.data.preferred && f.data.preferred < localDate()) f.err("preferred", "Choose today or a later date.");
   const d = f.done();
   if (String(req.body.website || "")) return res.status(201).json({ ok: true }); // hidden trap for spam robots

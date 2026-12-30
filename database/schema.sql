@@ -115,7 +115,7 @@ CREATE TABLE IF NOT EXISTS appointments (
   phone varchar(40) NOT NULL,
   email varchar(254) NOT NULL DEFAULT '',
   area varchar(12) NOT NULL DEFAULT 'other',
-  message varchar(1000) NOT NULL DEFAULT '',
+  message varchar(4200) NOT NULL DEFAULT '',
   preferred date,
   client_id int REFERENCES clients,
   lawyer_id int REFERENCES users,
@@ -226,3 +226,6 @@ ALTER TABLE documents ALTER COLUMN matter_id DROP NOT NULL;
 ALTER TABLE documents ALTER COLUMN file_path DROP NOT NULL;
 ALTER TABLE documents ALTER COLUMN original_name DROP NOT NULL;
 CREATE INDEX IF NOT EXISTS documents_changed ON documents ((COALESCE(updated_at, uploaded_at)) DESC);
+
+-- Room for a whole enquiry from the website's contact form.
+ALTER TABLE appointments ALTER COLUMN message TYPE varchar(4200);

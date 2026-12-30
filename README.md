@@ -151,7 +151,9 @@ Stop the system. Run `pg_restore --clean --dbname <DATABASE_URL> office.dump` fr
 
 ## Link it to the website
 
-Point the website's "Schedule a Consultation" button to `https://<office address>/book/`. Requests appear on the Appointments page for the office to confirm by phone.
+The website's code is in the `clarkes-attoney-s` repository. Its consultation buttons open `https://<office address>/book`, and its contact form also sends each enquiry here. Both appear on the Appointments page for the office to confirm by phone.
+
+The website uses the same public address as the booking page (`POST /api/public/book`), so it can add requests and nothing else, and needs no password. If online requests are turned off in Settings, or this system is down, contact form enquiries still arrive by email.
 
 ## Not included
 

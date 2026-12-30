@@ -192,6 +192,17 @@ test("public booking", async () => {
   assert.equal((await one("SELECT COUNT(*) AS n FROM appointments")).n, 3);
 });
 
+test("website enquiry", async () => {
+  const a = anon();
+  const d = { name: "Visitor", phone: "0991234567", email: "v@example.com", area: "property", message: "x".repeat(4200) };
+  assert.equal((await a.post("/public/book", d)).status, 201);
+  assert.equal((await a.post("/public/book", { ...d, message: "x".repeat(4201) })).status, 400);
+  const s = await as("secretary");
+  const { requests } = (await s.get("/appointments")).body;
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].message.length, 4200);
+});
+
 test("invoice life", async () => {
   const s = await as("accounts");
   const d = { matter_id: m.id, date: "2026-01-01", due: "2026-01-31", vat_rate: "10",
