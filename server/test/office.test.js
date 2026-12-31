@@ -775,6 +775,15 @@ test("notifications and reminders are also emailed to the personal address, with
   } finally { setSenders(); }
 });
 
+test("a legal consultant has a lawyer's access", async () => {
+  await q("UPDATE users SET role = 'consultant' WHERE id = $1", [U.lawyer.id]);
+  const who = await as("lawyer");
+  assert.deepEqual(abilities("consultant"), abilities("lawyer"));
+  assert.equal((await who.get(`/matters/${m.id}`)).status, 200);
+  assert.equal((await who.get(`/matters/${m2.id}`)).status, 404);
+  assert.ok((await who.get("/appointments/options")).body.lawyers.some(l => l.id === U.lawyer.id));
+});
+
 test("only the administrator is created; staff need a company email", async () => {
   await q("TRUNCATE users RESTART IDENTITY CASCADE");
   const { createAdmin } = await import("../scripts/create-admin.js");

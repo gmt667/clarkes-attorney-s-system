@@ -129,6 +129,8 @@ const SECTIONS = { "/email": /^\/email/, "/cases": /^\/cases/, "/clients": /^\/c
   "/invoices": /^\/invoices(?!\/new)/, "/staff": /^\/staff/, "/documents": /^\/documents/ };
 
 const pagesOf = role => MENUS[role].flatMap(([, items]) => items.map(i => i[0]));
+MENUS.consultant = MENUS.lawyer;
+
 const MySettingsPage = () => <MySettings pages={pagesOf(useSession().user.role)} />;
 
 /** Puts the person's own look on the whole page. Signed out, and on paper, it is always the usual one. */

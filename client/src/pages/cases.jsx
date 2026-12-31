@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { post, put } from "../api.js";
 import { Agenda, Fields, Head, InvoicesTable, Loaded, MattersTable, Pages, Tag, fmt, lines, opts, useForm, useGo, useLoad, useUser } from "../ui.jsx";
-import { AREAS, MATTER_STATUS } from "../../../shared/choices.js";
+import { AREAS, MATTER_STATUS, isLawyer } from "../../../shared/choices.js";
 
 export function MatterList() {
   const u = useUser();
@@ -15,7 +15,7 @@ export function MatterList() {
   };
   return (
     <>
-      <Head title={["lawyer", "intern"].includes(u.role) ? "My cases" : "Cases"}>{u.can.editsCases && <Link className="btn" to="/cases/new">Open a case</Link>}</Head>
+      <Head title={(isLawyer(u.role) || u.role === "intern") ? "My cases" : "Cases"}>{u.can.editsCases && <Link className="btn" to="/cases/new">Open a case</Link>}</Head>
       <Loaded state={state}>{d => (
         <>
           <form className="card bar" onSubmit={filter} key={params.toString()}>
@@ -27,7 +27,7 @@ export function MatterList() {
             <button className="btn quiet">Filter</button>
           </form>
           {d.rows.length ? <div className="card"><MattersTable rows={d.rows} /><Pages data={d} /></div>
-            : <p>No cases match.{["lawyer", "intern"].includes(u.role) && " You see the cases you lead or are on the team for."}</p>}
+            : <p>No cases match.{(isLawyer(u.role) || u.role === "intern") && " You see the cases you lead or are on the team for."}</p>}
         </>
       )}</Loaded>
     </>

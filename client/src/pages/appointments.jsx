@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { api, post, put } from "../api.js";
 import { Fields, Head, Loaded, Pages, Tabs, Tag, fmt, opts, useForm, useGo, useLoad, useUser } from "../ui.jsx";
 import { Public } from "./auth.jsx";
-import { AREAS, APPT_STATUS } from "../../../shared/choices.js";
+import { AREAS, APPT_STATUS, isLawyer } from "../../../shared/choices.js";
 import { localDate, toLocalInput } from "../../../shared/time.js";
 
 export function AppointmentList() {
@@ -12,7 +12,7 @@ export function AppointmentList() {
   const state = useLoad(`/appointments?${params}`);
   return (
     <>
-      <Head title={u.role === "lawyer" ? "My appointments" : "Appointments"}><Link className="btn" to="/appointments/new">New appointment</Link></Head>
+      <Head title={isLawyer(u.role) ? "My appointments" : "Appointments"}><Link className="btn" to="/appointments/new">New appointment</Link></Head>
       <Loaded state={state}>{d => (
         <>
           {d.requests.length > 0 && <section className="card alert"><h2>Requests waiting for a reply</h2><div className="scroll"><table>
@@ -42,7 +42,7 @@ export function AppointmentForm() {
       const a = d.appointment;
       const initial = a
         ? { ...a, client_id: a.client_id ? String(a.client_id) : "", lawyers: a.lawyers.map(String), start: toLocalInput(a.start), minutes: String(a.minutes) }
-        : { name: "", phone: "", email: "", client_id: "", area: "other", lawyers: u.role === "lawyer" ? [String(u.id)] : [], start: "", minutes: "30", status: "confirmed", message: "" };
+        : { name: "", phone: "", email: "", client_id: "", area: "other", lawyers: isLawyer(u.role) ? [String(u.id)] : [], start: "", minutes: "30", status: "confirmed", message: "" };
       return <AppointmentFormBody id={id} appt={a} initial={initial} options={a ? d.options : d} />;
     }}</Loaded>
   );

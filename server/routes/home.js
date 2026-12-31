@@ -1,4 +1,5 @@
 // Today page, search and conflict check.
+import { isLawyer } from "../../shared/choices.js";
 import express from "express";
 import { all, one, params, like, log } from "../db.js";
 import { systemReport } from "../system.js";
@@ -42,7 +43,7 @@ r.get("/dashboard", async (req, res) => {
         (SELECT COUNT(*) FROM matters m WHERE m.lead_id = u.id AND m.status = 'open') AS open_cases,
         (SELECT COUNT(*) FROM events e WHERE e.assigned_to = u.id AND NOT e.done AND e.start >= now() AND e.start < now() + interval '14 days') AS coming,
         (SELECT COUNT(*) FROM events e WHERE e.assigned_to = u.id AND NOT e.done AND e.start < now()) AS overdue
-      FROM users u WHERE u.is_active AND u.role IN ('partner', 'lawyer') ORDER BY u.first_name, u.last_name`);
+      FROM users u WHERE u.is_active AND u.role IN ('partner', 'lawyer', 'consultant') ORDER BY u.first_name, u.last_name`);
     out.figures = await one(`SELECT
         (SELECT COUNT(*) FROM clients WHERE created_at >= $1::date) AS new_clients,
         (SELECT COUNT(*) FROM matters WHERE opened >= $1::date) AS new_cases,
@@ -69,7 +70,7 @@ r.get("/dashboard", async (req, res) => {
     out.documents = await all(`SELECT d.id, d.title, m.number, COALESCE(d.updated_at, d.uploaded_at) AS changed_at FROM documents d JOIN matters m ON m.id = d.matter_id
       WHERE ${matterVis(u, "m", P)} ORDER BY changed_at DESC LIMIT 8`, P.values);
   }
-  if (["lawyer", "intern"].includes(u.role)) {
+  if ((isLawyer(u.role) || u.role === "intern")) {
     P = params();
     out.my_matters = (await all(`${MATTER_ROW} WHERE m.status = 'open' AND ${matterVis(u, "m", P)} ORDER BY m.id DESC LIMIT 10`, P.values)).map(matterOut);
   }

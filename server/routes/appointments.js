@@ -2,7 +2,7 @@ import express from "express";
 import { all, one, q, tx, params, paged, log } from "../db.js";
 import { Form, Invalid, notFound, toId } from "../check.js";
 import { allow, apptVis, apptOut, APPT_ROW as ROW, lawyerOptions, clientOptions } from "../access.js";
-import { AREAS, APPT_STATUS, label } from "../../shared/choices.js";
+import { AREAS, APPT_STATUS, label, isLawyer } from "../../shared/choices.js";
 import { fmt, fromLocal, localDate } from "../../shared/time.js";
 import { tell, tellFrontDesk } from "../notices.js";
 import { canEmail, sendEmail } from "../notify.js";
@@ -63,7 +63,7 @@ async function readAppt(u, body, a) {
   f.choice("status", APPT_STATUS, { def: "confirmed" });
   f.str("message", { max: MAX_MESSAGE });
   const d = f.data;
-  if (u.role === "lawyer" && !d.lawyers.includes(u.id) && !f.errors.lawyers) f.err("lawyers", "Keep yourself ticked, or you will lose access to this appointment.");
+  if (isLawyer(u.role) && !d.lawyers.includes(u.id) && !f.errors.lawyers) f.err("lawyers", "Keep yourself ticked, or you will lose access to this appointment.");
   if (!f.ok()) f.done();
   if (["confirmed", "done"].includes(d.status)) {
     if (!d.lawyers.length) f.err("lawyers", "Choose at least one lawyer to confirm the appointment.");

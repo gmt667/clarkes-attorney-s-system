@@ -2,7 +2,7 @@
 // gets the cases they lead or are on the team for.
 import { all, params } from "./db.js";
 import { denied } from "./check.js";
-import { label, AREAS, MATTER_STATUS, EVENT_KINDS, APPT_STATUS, INVOICE_STATUS } from "../shared/choices.js";
+import { label, AREAS, MATTER_STATUS, EVENT_KINDS, APPT_STATUS, INVOICE_STATUS, isLawyer } from "../shared/choices.js";
 import { localDate } from "../shared/time.js";
 
 /** Route guard: only staff whose role has this ability (see abilities in shared/choices.js). */
@@ -29,7 +29,7 @@ export function eventVis(u, P) {
 export const invoiceVis = (u, P) => (u.can.seesInvoices ? matterVis(u, "m", P) : "FALSE");
 export function apptVis(u, a, P) {
   if (u.can.administers) return "TRUE";
-  return u.role === "lawyer" ? `EXISTS (SELECT 1 FROM appointment_lawyers v WHERE v.appointment_id = ${a}.id AND v.user_id = ${P(u.id)})` : "FALSE";
+  return isLawyer(u.role) ? `EXISTS (SELECT 1 FROM appointment_lawyers v WHERE v.appointment_id = ${a}.id AND v.user_id = ${P(u.id)})` : "FALSE";
 }
 
 /** For the activity log as `a`. It names clients, cases and documents, so IT reads only the lines about accounts, sign-in and the
@@ -75,12 +75,12 @@ const keep = (current, col = "id") => (current ? ` OR ${col} = ${Number(current)
 /** Who can lead a case or take an appointment. The administrator is not a lawyer, so is not offered. */
 export const lawyerOptions = current => {
   const ids = [current].flat().map(Number).filter(Boolean);
-  return all(`SELECT id, uname(u) AS name FROM users u WHERE (is_active AND role IN ('lawyer', 'partner'))${ids.length ? ` OR id IN (${ids.join(",")})` : ""}
+  return all(`SELECT id, uname(u) AS name FROM users u WHERE (is_active AND role IN ('lawyer', 'consultant', 'partner'))${ids.length ? ` OR id IN (${ids.join(",")})` : ""}
        ORDER BY first_name, last_name, username`);
 };
 export const teamOptions = current => {
   const ids = (current || []).map(Number).filter(Boolean);
-  return all(`SELECT id, uname(u) AS name FROM users u WHERE (is_active AND role IN ('lawyer', 'partner', 'intern'))${ids.length ? ` OR id IN (${ids.join(",")})` : ""}
+  return all(`SELECT id, uname(u) AS name FROM users u WHERE (is_active AND role IN ('lawyer', 'consultant', 'partner', 'intern'))${ids.length ? ` OR id IN (${ids.join(",")})` : ""}
        ORDER BY first_name, last_name, username`);
 };
 export const peopleOptions = current =>

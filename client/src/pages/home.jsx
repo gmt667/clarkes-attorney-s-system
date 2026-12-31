@@ -14,7 +14,7 @@ export function Dashboard() {
   const state = useLoad("/dashboard");
   const { reload } = state;
   useEffect(() => { window.addEventListener("office-news", reload); return () => window.removeEventListener("office-news", reload); }, [reload]);
-  const Page = { partner: PartnerToday, admin: AdminToday, lawyer: LawyerToday, accounts: AccountsToday, intern: InternToday, process: ProcessToday, logistics: LogisticsToday, it: ITToday }[u.role];
+  const Page = { partner: PartnerToday, admin: AdminToday, lawyer: LawyerToday, consultant: LawyerToday, accounts: AccountsToday, intern: InternToday, process: ProcessToday, logistics: LogisticsToday, it: ITToday }[u.role];
   return <Loaded state={state}>{d => <Page d={d} />}</Loaded>;
 }
 

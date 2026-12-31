@@ -4,7 +4,7 @@ import { all, one, q, tx, params, like, paged, log, nextNumber } from "../db.js"
 import { Form, Invalid, notFound, toId, REQUIRED } from "../check.js";
 import { allow, matterVis, eventVis, invoiceVis, MATTER_ROW, INVOICE_ROW, EVENT_ROW, matterOut, eventOut, invoiceOut,
   lawyerOptions, teamOptions, clientOptions } from "../access.js";
-import { AREAS, MATTER_STATUS, values } from "../../shared/choices.js";
+import { AREAS, MATTER_STATUS, values, isLawyer } from "../../shared/choices.js";
 import { localDate } from "../../shared/time.js";
 import { listForMatter } from "./docs.js";
 
@@ -83,7 +83,7 @@ async function readMatter(u, body, m) {
   f.str("description");
   f.pickMany("team", opts.team);
   const d = f.data;
-  if (u.role === "lawyer" && d.lead_id && d.lead_id !== u.id && !d.team.includes(u.id))
+  if (isLawyer(u.role) && d.lead_id && d.lead_id !== u.id && !d.team.includes(u.id))
     f.err("team", "Keep yourself as lead or on the team, or you will lose access to this case.");
   return f.done();
 }

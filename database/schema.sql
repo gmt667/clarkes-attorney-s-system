@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS users (
   last_name varchar(150) NOT NULL DEFAULT '',
   email varchar(254) NOT NULL DEFAULT '',
   phone varchar(30) NOT NULL DEFAULT '',
-  role varchar(12) NOT NULL DEFAULT 'lawyer' CHECK (role IN ('partner', 'admin', 'lawyer', 'accounts', 'intern', 'process', 'logistics', 'it')),
+  role varchar(12) NOT NULL DEFAULT 'lawyer' CHECK (role IN ('partner', 'admin', 'lawyer', 'consultant', 'accounts', 'intern', 'process', 'logistics', 'it')),
   is_active boolean NOT NULL DEFAULT true,
   must_change_password boolean NOT NULL DEFAULT false,
   last_login timestamptz,
@@ -267,7 +267,7 @@ CREATE TABLE IF NOT EXISTS site_pictures (
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
 -- There is no receptionist role any more: the administrator does that work.
 UPDATE users SET role = 'admin' WHERE role = 'secretary';
-ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('partner', 'admin', 'lawyer', 'accounts', 'intern', 'process', 'logistics', 'it'));
+ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('partner', 'admin', 'lawyer', 'consultant', 'accounts', 'intern', 'process', 'logistics', 'it'));
 
 -- Two-factor sign-in, for staff who turn it on. The secret is encrypted; only hashes of the backup codes are kept.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret text;
