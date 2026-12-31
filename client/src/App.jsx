@@ -188,7 +188,7 @@ function Shell() {
               aria-label="Search clients, cases and invoices" placeholder="Search clients, cases, invoices" />
             <button className="btn quiet">{t("Search")}</button>
           </form>}<div className="top-tools"><Link className="btn quiet gear" to="/email" aria-label="Email" title="Email"><Envelope /></Link><Link className="btn quiet gear" to="/my-settings" aria-label="My settings" title="My settings"><Gear /></Link><Bell /></div></div>}
-          {!user.must_change_password && loc.pathname === "/" && <p className="greeting"><strong>{hello.words}, {user.name.split(" ")[0]}</strong>
+          {!user.must_change_password && loc.pathname === "/" && <p className="greeting"><strong>{hello.welcome}, {user.name.split(" ")[0]}. {hello.words}.</strong>
             <span className="dim">Today’s language: {hello.language}{hello.missing && (user.can.administers ? <> · <Link to="/languages">add the greeting</Link></> : " (greeting not added yet)")}</span></p>}
           <InstallOffer />
           <Flash />

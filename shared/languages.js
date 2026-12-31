@@ -1,16 +1,16 @@
 // The daily greeting and the menu in Malawi’s languages. The built-in words still need a speaker to check them;
 // the firm adds or corrects any word on the Languages page.
 export const LANGUAGES = [["en", "English"], ["ny", "Chichewa"], ["lom", "Lomwe"], ["yao", "Yao"], ["tum", "Tumbuka"], ["seh", "Sena"]];
-export const PARTS = [["morning", "Good morning"], ["noon", "Good day"], ["afternoon", "Good afternoon"], ["evening", "Good evening"], ["night", "Good night"]];
+export const PARTS = [["morning", "Good morning"], ["noon", "Good day"], ["afternoon", "Good afternoon"], ["evening", "Good evening"], ["night", "Good night"], ["welcome", "Welcome"]];
 export const WORDS = ["Dashboard", "Email", "Cases", "Clients", "Calendar", "Appointments", "Invoices", "Documents", "Staff", "Posters", "Firm", "Administration",
   "My settings", "Sign out", "Search"];
 
 const BUILT_IN = {
   en: Object.fromEntries(PARTS),
-  ny: { morning: "Mwadzuka bwanji", noon: "Masana abwino", afternoon: "Mwaswera bwanji", evening: "Madzulo abwino", night: "Usiku wabwino", Dashboard: "Tsamba lalikulu", Email: "Imelo", Cases: "Milandu",
+  ny: { welcome: "Takulandirani", morning: "Mwadzuka bwanji", noon: "Masana abwino", afternoon: "Mwaswera bwanji", evening: "Madzulo abwino", night: "Usiku wabwino", Dashboard: "Tsamba lalikulu", Email: "Imelo", Cases: "Milandu",
     Clients: "Makasitomala", Calendar: "Kalendala", Documents: "Zikalata", Staff: "Ogwira ntchito", "Sign out": "Tulukani", Search: "Sakani" },
-  lom: Object.fromEntries(PARTS.map(([k]) => [k, "Moseriwa"])),
-  tum: { morning: "Mwawuka uli", noon: "Mwatandala uli", afternoon: "Mwatandala uli", evening: "Mise iwemi" },
+  lom: Object.fromEntries(PARTS.slice(0, 5).map(([k]) => [k, "Moseriwa"])),
+  tum: { welcome: "Tampokererani", morning: "Mwawuka uli", noon: "Mwatandala uli", afternoon: "Mwatandala uli", evening: "Mise iwemi" },
   yao: {}, seh: {},
 };
 
@@ -27,5 +27,5 @@ export function greeting(saved, now = new Date()) {
   const h = Number(hour);
   const part = h < 5 || h >= 21 ? "night" : h < 12 ? "morning" : h < 14 ? "noon" : h < 17 ? "afternoon" : "evening";
   const code = DAYS[day], words = wordIn(saved, code, part);
-  return { code, language: LANGUAGES.find(l => l[0] === code)[1], words: words || wordIn(saved, "en", part), missing: !words };
+  return { code, language: LANGUAGES.find(l => l[0] === code)[1], words: words || wordIn(saved, "en", part), welcome: wordIn(saved, code, "welcome") || wordIn(saved, "en", "welcome"), missing: !words };
 }

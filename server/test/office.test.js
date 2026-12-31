@@ -1076,6 +1076,7 @@ test("the greeting changes each day, and words are added only by those in charge
   assert.deepEqual([day("07").words, day("07").missing], ["Good morning", true]);
   const at = t => greeting({}, new Date(`2027-01-04T${t}:00+02:00`)).words;
   assert.deepEqual(["04:59", "05:00", "12:00", "14:00", "17:00", "21:00"].map(at), ["Good night", "Good morning", "Good day", "Good afternoon", "Good evening", "Good night"]);
+  assert.deepEqual([day("05").welcome, day("06").welcome, day("07").welcome], ["Takulandirani", "Welcome", "Welcome"]);
   const boss = await as("partner"), law = await as("lawyer");
   assert.equal((await law.put("/languages/yao", { morning: "x" })).status, 403);
   assert.equal((await boss.put("/languages/zz", {})).status, 404);
