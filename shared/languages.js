@@ -5,7 +5,7 @@ export const PARTS = [["morning", "Good morning"], ["noon", "Good day"], ["after
 export const WORDS = ["Dashboard", "Email", "Cases", "Clients", "Calendar", "Appointments", "Invoices", "Documents", "Staff", "Posters", "Firm", "Administration",
   "My settings", "Sign out", "Search"];
 
-// Sources: omniglot.com (Chichewa, Tumbuka), epmangani.wordpress.com (Lomwe), ciyawo.org (Yao),
+// Sources: omniglot.com (Chichewa, Tumbuka), epmangani.wordpress.com (Lomwe), ciyawo.org and Hetherwick’s Handbook of the Yao Language, 1902 (Yao),
 // chitumbukalanguage.blogspot.com (Tumbuka night) and the Sena course "Manual para Aprender a Língua Sena" (Mozambique).
 const BUILT_IN = {
   en: Object.fromEntries(PARTS),
@@ -13,7 +13,7 @@ const BUILT_IN = {
     Clients: "Makasitomala", Calendar: "Kalendala", Documents: "Zikalata", Staff: "Ogwira ntchito", "Sign out": "Tulukani", Search: "Sakani" },
   lom: { morning: "Ohinasi ophama", noon: "Othana", afternoon: "Othana", evening: "Musekuwa" },
   tum: { welcome: "Tempokani", morning: "Mwawuka uli", noon: "Mwatandala uli", afternoon: "Mwatandala uli", evening: "Mise iwemi", night: "Usiku uwemi" },
-  yao: { welcome: "Kalibu" }, seh: { morning: "Mwacerwa", noon: "Masikati adidi", afternoon: "Mwadokerwa", evening: "Maulo adidi", night: "Masiku adidi" },
+  yao: { welcome: "Kalibu", morning: "Twagonile" }, seh: { morning: "Mwacerwa", noon: "Masikati adidi", afternoon: "Mwadokerwa", evening: "Maulo adidi", night: "Masiku adidi" },
 };
 
 /** The word in a language, or "" if there is none yet. saved: what the firm has typed in. */
