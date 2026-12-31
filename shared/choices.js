@@ -52,6 +52,7 @@ export function abilities(role) {
     managesInvoices: full || role === "accounts",
     seesAppointments: full || legal,
     postsToWebsite: full,
+    createsMailboxes: ["partner", "it"].includes(role), // new company email addresses
   };
 }
 

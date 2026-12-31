@@ -339,7 +339,7 @@ test("each role gets its own Today page", async () => {
 test("the administrator does all a partner does, but is not a lawyer", async () => {
   U.admin = await one("INSERT INTO users (username, first_name, role, email, password) SELECT 'adm', 'adm', 'admin', 'adm@example.com', password FROM users WHERE username = 'pat' RETURNING *");
   const e = await event(), inv = await invoice("issued"), s = await as("admin");
-  assert.deepEqual(abilities("admin"), abilities("partner"));
+  assert.deepEqual(abilities("admin"), { ...abilities("partner"), createsMailboxes: false }); // only partners and IT make email addresses
   for (const url of ["/staff", "/firm", "/activity", "/website", "/appointments", "/documents", "/calendar", "/invoices", "/invoices/options", "/conflicts?q=zebra",
     `/matters/${m2.id}`, `/clients/${c2.id}`, `/dates/${e.id}`, `/invoices/${inv.id}`]) assert.equal((await s.get(url)).status, 200, url);
   // Not offered as a lawyer or on a team, refused if sent anyway, and not in the lawyers' workload.
@@ -1042,4 +1042,28 @@ test("each person reads only their own inbox, with a password they type", async 
     assert.match((await law.post("/inbox/connect", { password: "mail-boss@example.com" })).body.errors.password, /Too many/);
     assert.equal(asked.length, before);
   } finally { setMailbox(null); }
+});
+
+test("partners and IT create company email addresses, and nobody else", async () => {
+  const { setCpanel } = await import("../cpanel.js");
+  const { config } = await import("../config.js");
+  const D = config.COMPANY_EMAIL_DOMAIN;
+  const boxes = [`info@${D}`, "x@other.mw"], made = [];
+  setCpanel(async (fn, args) => {
+    if (fn === "list_pops") return { status: 1, data: boxes.map(email => ({ email })) };
+    made.push(args); boxes.push(`${args.email}@${args.domain}`); return { status: 1, data: "" };
+  });
+  try {
+    const partner = await as("partner");
+    for (const role of ["lawyer", "secretary", "accounts"]) assert.equal((await (await as(role)).get("/mailboxes")).status, 403, role);
+    assert.deepEqual((await partner.get("/mailboxes")).body.rows, [`info@${D}`]);
+    const good = { name: "Mary.Banda", password: "river-stone-lantern-7", again: "river-stone-lantern-7" };
+    for (const bad of [{ ...good, name: "../x" }, { ...good, name: "a@gmail.com" }, { ...good, password: "short", again: "short" }, { ...good, again: "other" }, { ...good, name: "info" }])
+      assert.equal((await partner.post("/mailboxes", bad)).status, 400);
+    assert.equal(made.length, 0);
+    assert.equal((await partner.post("/mailboxes", good)).body.address, `mary.banda@${D}`);
+    assert.equal(made[0].email, "mary.banda");
+    const seen = JSON.stringify((await q("SELECT * FROM audit_log")).rows);
+    assert.ok(seen.includes("mary.banda@") && !seen.includes(good.password));
+  } finally { setCpanel(null); }
 });

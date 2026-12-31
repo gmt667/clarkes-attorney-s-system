@@ -16,6 +16,7 @@ import admin from "./routes/admin.js";
 import reset from "./routes/reset.js";
 import parts from "./parts.js";
 import inbox from "./routes/inbox.js";
+import mailboxes from "./routes/mailboxes.js";
 import email from "./routes/email.js";
 import website, { publicGallery } from "./routes/website.js";
 import notices from "./notices.js";
@@ -56,7 +57,7 @@ export function createApp() {
   api.use(authRoutes);
   api.use("/public", publicRoutes, publicGallery, reset);
   api.use(home);
-  api.use(notices, visits, twoFactor, settings, email, inbox);
+  api.use(notices, visits, twoFactor, settings, email, inbox, mailboxes);
   api.use("/website", website);
   api.use("/clients", clients);
   api.use("/matters", matters);

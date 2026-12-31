@@ -13,6 +13,7 @@ import { Calendar, EventDetail, EventForm } from "./pages/calendar.jsx";
 import { AppointmentList, AppointmentForm, Book, BookDone } from "./pages/appointments.jsx";
 import { InvoiceList, InvoiceDetail, InvoiceForm } from "./pages/invoices.jsx";
 import { DocList, DocNew, DocUpload, DocView } from "./pages/documents.jsx";
+import Mailboxes from "./pages/mailboxes.jsx";
 import { WebsitePictures } from "./pages/website.jsx";
 import { MySettings } from "./pages/settings.jsx";
 import { Email, Inbox, InboxMessage, SentEmail } from "./pages/email.jsx";
@@ -75,6 +76,7 @@ export default function App() {
           <Route path="staff/new" element={<StaffForm />} />
           <Route path="staff/:id" element={<StaffForm />} />
           <Route path="settings" element={<FirmForm />} />
+          <Route path="company-email" element={<MayEmail><Mailboxes /></MayEmail>} />
           <Route path="activity" element={<Activity />} />
           <Route path="*" element={<NotFound />} />
         </Route>
@@ -86,13 +88,14 @@ export default function App() {
 const Envelope = () => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18v12H3zM3 7l9 7 9-7" /></svg>;
 const Gear = () => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
   <path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="3" /><circle cx="8" cy="17" r="3" /></svg>;
+const MayEmail = ({ children }) => (useSession().user.can.createsMailboxes ? children : <Denied />);
 const MayPost = ({ children }) => (useSession().user.can.postsToWebsite ? children : <Denied />);
 
 // Each role has its own menu, grouped by the work that role does.
 const OFFICE_MENU = [
   [null, [["/", "Dashboard"], ["/email", "Email"]]],
   ["Firm", [["/cases", "Cases"], ["/clients", "Clients"], ["/calendar", "Calendar"], ["/appointments", "Appointments"], ["/invoices", "Invoices"], ["/documents", "Documents"], ["/conflict-check", "Conflict check"]]],
-  ["Administration", [["/staff", "Staff"], ["/website-pictures", "Website pictures"], ["/posters", "Posters"], ["/activity", "Activity log"], ["/settings", "Firm settings"]]],
+  ["Administration", [["/staff", "Staff"], ["/company-email", "Company email"], ["/website-pictures", "Website pictures"], ["/posters", "Posters"], ["/activity", "Activity log"], ["/settings", "Firm settings"]]],
 ];
 const MENUS = {
   partner: OFFICE_MENU,
@@ -158,7 +161,7 @@ function Shell() {
           <div id="menu" className={`menu${open ? " open" : ""}`}>
             <nav aria-label="Main">
               {user.must_change_password && <p className="role-note">The menu opens once you have chosen your own password.</p>}
-              {!user.must_change_password && MENUS[user.role].map(([group, items]) => (
+              {!user.must_change_password && MENUS[user.role].map(([group, all]) => [group, all.filter(([to]) => to !== "/company-email" || user.can.createsMailboxes)]).map(([group, items]) => (
                 <div key={group || "top"}>
                   {group && <div className="group">{group}</div>}
                   {items.map(([to, text]) => <NavLink key={to} to={to} end className={() => current(to)}>{text}</NavLink>)}

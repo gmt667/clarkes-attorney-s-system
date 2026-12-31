@@ -27,6 +27,8 @@ export const config = {
   // The server's own mail program, for example /usr/sbin/sendmail on cPanel. With it, staff can email from their own company address.
   SENDMAIL: env.SENDMAIL || "",
   // Where staff read their mail. On the server that sends it, that is mail.<company domain>.
+  // cPanel's own command, which makes mailboxes. Only there on a cPanel server.
+  CPANEL_UAPI: env.CPANEL_UAPI ?? (env.SENDMAIL ? "/usr/bin/uapi" : ""),
   IMAP_HOST: env.IMAP_HOST || (env.SENDMAIL ? `mail.${(env.COMPANY_EMAIL_DOMAIN || "clarkesattorneys.mw").toLowerCase().replace(/^@/, "")}` : ""),
   IMAP_PORT: Number(env.IMAP_PORT || 993),
   // Text messages for password reset codes, through Africa's Talking. Leave empty for no SMS.
