@@ -101,6 +101,7 @@ const OFFICE_MENU = [
   ["Firm", [["/cases", "Cases"], ["/clients", "Clients"], ["/calendar", "Calendar"], ["/appointments", "Appointments"], ["/invoices", "Invoices"], ["/documents", "Documents"], ["/conflict-check", "Conflict check"]]],
   ["Administration", [["/staff", "Staff"], ["/company-email", "Company email"], ["/website-pictures", "Website pictures"], ["/posters", "Posters"], ["/activity", "Activity log"], ["/settings", "Firm settings"], ["/languages", "Languages"]]],
 ];
+const CLIENT_WORK = /^\/(cases|clients|calendar|appointments|invoices|documents|conflict-check)/;
 const MENUS = {
   partner: OFFICE_MENU,
   admin: OFFICE_MENU,
@@ -117,7 +118,7 @@ const MENUS = {
   logistics: [[null, [["/", "My tasks"], ["/email", "Email"], ["/calendar", "Calendar"]]]],
   it: [
     [null, [["/", "Dashboard"], ["/email", "Email"]]],
-    ...OFFICE_MENU.slice(1),
+    ...OFFICE_MENU.slice(1).map(([name, items]) => [name, items.filter(([to]) => !CLIENT_WORK.test(to))]).filter(([, items]) => items.length),
   ],
   accounts: [
     [null, [["/", "Dashboard"], ["/email", "Email"]]],

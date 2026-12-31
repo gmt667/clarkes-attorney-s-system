@@ -37,26 +37,27 @@ export const isLawyer = role => LAWYER_ROLES.includes(role);
 // What each role may do. Routes and pages ask these, never the role itself.
 export function abilities(role) {
   const legal = ["partner", "admin"].includes(role) || isLawyer(role);
-  // Full access to the firm: partners, administrators and IT support. A partner is a lawyer; the administrator and IT are not,
-  // so they are not offered as a case's lead lawyer (see lawyerOptions in server/access.js). IT also runs the system itself.
-  const full = ["partner", "admin", "it"].includes(role);
+  // Full access to the firm: partners and administrators. A partner is a lawyer; the administrator is not,
+  // so is not offered as a case's lead lawyer (see lawyerOptions in server/access.js).
+  // IT support runs the system (accounts, settings, backups) and has no access to client work.
+  const full = ["partner", "admin"].includes(role), it = role === "it";
   return {
-    administers: full, // staff accounts, firm settings and the activity log
-    managesStaff: full,
-    runsSystem: role === "it", // the system dashboard and system actions (backup, restart)
-    noCases: ["process", "logistics"].includes(role), // no case files, clients or documents
+    administers: full || it, // staff accounts, firm settings and the activity log
+    managesStaff: full || it,
+    runsSystem: it, // the system dashboard and system actions (backup, restart)
+    noCases: ["process", "logistics", "it"].includes(role), // no case files, clients or documents
     seesAllMatters: full || role === "accounts",
     tasksOnly: ["process", "logistics"].includes(role),
     seesCaseWork: full || legal || role === "intern",
     editsCases: full || legal,
     managesClients: full || legal || role === "accounts",
-    seesDates: role !== "accounts",
+    seesDates: !["accounts", "it"].includes(role),
     managesDates: full || legal,
-    usesDocuments: !["process", "logistics"].includes(role),
+    usesDocuments: !["process", "logistics", "it"].includes(role),
     seesInvoices: full || isLawyer(role) || role === "accounts",
     managesInvoices: full || role === "accounts",
     seesAppointments: full || legal,
-    postsToWebsite: full,
+    postsToWebsite: full || it,
     createsMailboxes: ["partner", "it"].includes(role), // new company email addresses
   };
 }

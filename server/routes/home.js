@@ -38,7 +38,7 @@ r.get("/dashboard", async (req, res) => {
   }
   // Each role has its own Today page; these are the parts only one role sees.
   const month = today.slice(0, 7) + "-01";
-  if (u.can.administers) {
+  if (u.can.administers && !u.can.runsSystem) {
     out.workload = await all(`SELECT u.id, uname(u) AS name, u.role,
         (SELECT COUNT(*) FROM matters m WHERE m.lead_id = u.id AND m.status = 'open') AS open_cases,
         (SELECT COUNT(*) FROM events e WHERE e.assigned_to = u.id AND NOT e.done AND e.start >= now() AND e.start < now() + interval '14 days') AS coming,
