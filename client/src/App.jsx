@@ -13,6 +13,8 @@ import { Calendar, EventDetail, EventForm } from "./pages/calendar.jsx";
 import { AppointmentList, AppointmentForm, Book, BookDone } from "./pages/appointments.jsx";
 import { InvoiceList, InvoiceDetail, InvoiceForm } from "./pages/invoices.jsx";
 import { DocList, DocNew, DocUpload, DocView } from "./pages/documents.jsx";
+import Languages from "./pages/languages.jsx";
+import { greeting, say } from "../../shared/languages.js";
 import Mailboxes from "./pages/mailboxes.jsx";
 import { WebsitePictures } from "./pages/website.jsx";
 import { MySettings } from "./pages/settings.jsx";
@@ -76,6 +78,7 @@ export default function App() {
           <Route path="staff/new" element={<StaffForm />} />
           <Route path="staff/:id" element={<StaffForm />} />
           <Route path="settings" element={<FirmForm />} />
+          <Route path="languages" element={<MayLanguages><Languages /></MayLanguages>} />
           <Route path="company-email" element={<MayEmail><Mailboxes /></MayEmail>} />
           <Route path="activity" element={<Activity />} />
           <Route path="*" element={<NotFound />} />
@@ -88,6 +91,7 @@ export default function App() {
 const Envelope = () => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18v12H3zM3 7l9 7 9-7" /></svg>;
 const Gear = () => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
   <path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="3" /><circle cx="8" cy="17" r="3" /></svg>;
+const MayLanguages = ({ children }) => (useSession().user.can.administers ? children : <Denied />);
 const MayEmail = ({ children }) => (useSession().user.can.createsMailboxes ? children : <Denied />);
 const MayPost = ({ children }) => (useSession().user.can.postsToWebsite ? children : <Denied />);
 
@@ -95,7 +99,7 @@ const MayPost = ({ children }) => (useSession().user.can.postsToWebsite ? childr
 const OFFICE_MENU = [
   [null, [["/", "Dashboard"], ["/email", "Email"]]],
   ["Firm", [["/cases", "Cases"], ["/clients", "Clients"], ["/calendar", "Calendar"], ["/appointments", "Appointments"], ["/invoices", "Invoices"], ["/documents", "Documents"], ["/conflict-check", "Conflict check"]]],
-  ["Administration", [["/staff", "Staff"], ["/company-email", "Company email"], ["/website-pictures", "Website pictures"], ["/posters", "Posters"], ["/activity", "Activity log"], ["/settings", "Firm settings"]]],
+  ["Administration", [["/staff", "Staff"], ["/company-email", "Company email"], ["/website-pictures", "Website pictures"], ["/posters", "Posters"], ["/activity", "Activity log"], ["/settings", "Firm settings"], ["/languages", "Languages"]]],
 ];
 const MENUS = {
   partner: OFFICE_MENU,
@@ -149,6 +153,8 @@ function Shell() {
   useEffect(() => setOpen(false), [loc.pathname]);
   if (!user) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />;
   if (user.must_change_password && loc.pathname !== "/password") return <Navigate to="/password" replace />;
+  const t = text => say(firm.words, user.prefs.language, text);
+  const hello = greeting(firm.words);
   const current = to => (SECTIONS[to] ? SECTIONS[to].test(loc.pathname) : loc.pathname === to) ? "current" : "";
   async function signOut() { await post("/logout"); await reload(); navigate("/login"); }
   return (
@@ -163,25 +169,27 @@ function Shell() {
               {user.must_change_password && <p className="role-note">The menu opens once you have chosen your own password.</p>}
               {!user.must_change_password && MENUS[user.role].map(([group, all]) => [group, all.filter(([to]) => to !== "/company-email" || user.can.createsMailboxes)]).map(([group, items]) => (
                 <div key={group || "top"}>
-                  {group && <div className="group">{group}</div>}
-                  {items.map(([to, text]) => <NavLink key={to} to={to} end className={() => current(to)}>{text}</NavLink>)}
+                  {group && <div className="group">{t(group)}</div>}
+                  {items.map(([to, text]) => <NavLink key={to} to={to} end className={() => current(to)}>{t(text)}</NavLink>)}
                 </div>
               ))}
             </nav>
             <div className="me"><strong>{user.name}</strong><span>{user.role_label}</span>
               {user.must_change_password ? <Link to="/password">Change password</Link> : <>
-                <Link to="/my-settings">My settings</Link>
+                <Link to="/my-settings">{t("My settings")}</Link>
                 <Link to="/two-factor">Two-factor sign-in: {user.two_factor ? "on" : "off"}</Link></>}
               <InstallLink />
-              <button className="link" type="button" onClick={signOut}>Sign out</button></div>
+              <button className="link" type="button" onClick={signOut}>{t("Sign out")}</button></div>
           </div>
         </header>
         <main id="main">
           {!user.must_change_password && <div className={`topbar${user.can.noCases ? " solo" : ""}`}>{!user.can.noCases && <form className="find" role="search" onSubmit={e => { e.preventDefault(); navigate(`/search?q=${encodeURIComponent(e.target.q.value)}`); }}>
             <input type="search" name="q" key={params.get("q")} defaultValue={loc.pathname === "/search" ? params.get("q") || "" : ""}
               aria-label="Search clients, cases and invoices" placeholder="Search clients, cases, invoices" />
-            <button className="btn quiet">Search</button>
+            <button className="btn quiet">{t("Search")}</button>
           </form>}<div className="top-tools"><Link className="btn quiet gear" to="/email" aria-label="Email" title="Email"><Envelope /></Link><Link className="btn quiet gear" to="/my-settings" aria-label="My settings" title="My settings"><Gear /></Link><Bell /></div></div>}
+          {!user.must_change_password && loc.pathname === "/" && <p className="greeting"><strong>{hello.words}, {user.name.split(" ")[0]}</strong>
+            <span className="dim">Today’s language: {hello.language}{hello.missing && (user.can.administers ? <> · <Link to="/languages">add the greeting</Link></> : " (greeting not added yet)")}</span></p>}
           <InstallOffer />
           <Flash />
           {!user.must_change_password && <UsedBefore />}

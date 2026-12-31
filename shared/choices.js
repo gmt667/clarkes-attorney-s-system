@@ -67,6 +67,7 @@ export const DOC_KINDS = [["letter", "Letter / document"], ["sheet", "Spreadshee
 
 /** Settings each person chooses for themselves. The first choice is what everyone starts with. */
 export const PREFS = {
+  language: [["en", "English"], ["ny", "Chichewa"], ["lom", "Lomwe"], ["yao", "Yao"], ["tum", "Tumbuka"], ["seh", "Sena"]],
   theme: [["light", "Light"], ["dark", "Dark"], ["auto", "Same as my device"]],
   text: [["normal", "Normal"], ["large", "Large"], ["larger", "Larger"]],
   rows: [["normal", "Normal"], ["compact", "Close together, to fit more"]],

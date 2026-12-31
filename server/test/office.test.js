@@ -169,7 +169,7 @@ test("each page says who used it before, only to people who may open it", async 
 });
 
 test("everyone has their own settings, and changes only their own", async () => {
-  const PREF = { theme: "dark", text: "large", rows: "compact", start: "/calendar", quiet: true, quiet_from: "19:30", quiet_to: "06:00" };
+  const PREF = { language: "tum", theme: "dark", text: "large", rows: "compact", start: "/calendar", quiet: true, quiet_from: "19:30", quiet_to: "06:00" };
   await q("INSERT INTO users (username, first_name, role, email, password) SELECT 'int', 'int', 'intern', 'int@example.com', password FROM users WHERE username = 'pat'");
   U.intern = await one("SELECT * FROM users WHERE username = 'int'");
   for (const who of ["partner", "lawyer", "secretary", "accounts", "intern"]) {
@@ -1066,4 +1066,21 @@ test("partners and IT create company email addresses, and nobody else", async ()
     const seen = JSON.stringify((await q("SELECT * FROM audit_log")).rows);
     assert.ok(seen.includes("mary.banda@") && !seen.includes(good.password));
   } finally { setCpanel(null); }
+});
+
+test("the greeting changes each day, and words are added only by those in charge", async () => {
+  const { greeting } = await import("../../shared/languages.js");
+  const day = d => greeting({}, new Date(`2027-01-${d}T08:00:00+02:00`)); // 4 January 2027 is a Monday
+  assert.deepEqual(["04", "05", "06", "07", "08", "09", "10"].map(d => day(d).code), ["en", "ny", "lom", "yao", "tum", "seh", "en"]);
+  assert.equal(day("05").words, "Mwadzuka bwanji");
+  assert.deepEqual([day("07").words, day("07").missing], ["Good morning", true]);
+  const boss = await as("partner"), law = await as("lawyer");
+  assert.equal((await law.put("/languages/yao", { morning: "x" })).status, 403);
+  assert.equal((await boss.put("/languages/zz", {})).status, 404);
+  assert.equal((await boss.put("/languages/yao", { morning: "Typed words", other: "ignored" })).status, 200);
+  const words = (await law.get("/me")).body.firm.words;
+  assert.deepEqual(words.yao, { morning: "Typed words" });
+  assert.equal(greeting(words, new Date("2027-01-07T08:00:00+02:00")).words, "Typed words");
+  assert.equal((await law.get("/me")).body.user.prefs.language, "en");
+  await q("UPDATE firm_settings SET words = '{}'");
 });

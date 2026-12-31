@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS firm_settings (
   booking_open boolean NOT NULL DEFAULT true
 );
 INSERT INTO firm_settings (id) VALUES (1) ON CONFLICT DO NOTHING;
+-- Greetings and menu words the firm has typed in, by language
+ALTER TABLE firm_settings ADD COLUMN IF NOT EXISTS words jsonb NOT NULL DEFAULT '{}';
 
 CREATE TABLE IF NOT EXISTS clients (
   id serial PRIMARY KEY,

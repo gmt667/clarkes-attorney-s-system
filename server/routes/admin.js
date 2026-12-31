@@ -6,7 +6,8 @@ import { activityVis, allow } from "../access.js";
 import { hashPassword, passwordProblems, tempPassword } from "../auth.js";
 import { turnOff } from "../twofactor.js";
 import { config } from "../config.js";
-import { ROLES, abilities, label } from "../../shared/choices.js";
+import { ROLES, abilities, label, values } from "../../shared/choices.js";
+import { LANGUAGES, PARTS, WORDS } from "../../shared/languages.js";
 
 const r = express.Router();
 export default r;
@@ -191,6 +192,21 @@ r.put("/firm", admin, async (req, res) => {
   await q(`UPDATE firm_settings SET ${FIRM.map((k, i) => `${k} = $${i + 1}`).join(", ")} WHERE id = 1`, FIRM.map(k => d[k]));
   await log(req.user.id, "Changed firm settings");
   res.json({ firm: await one("SELECT * FROM firm_settings WHERE id = 1") });
+});
+
+// The greeting and menu words in one language
+r.put("/languages/:code", admin, async (req, res) => {
+  const code = req.params.code, language = label(LANGUAGES, code);
+  if (!values(LANGUAGES).includes(code)) throw notFound();
+  const words = {};
+  for (const k of [...values(PARTS), ...WORDS]) {
+    const v = String(req.body[k] || "").trim();
+    if (v.length > 60) throw new Invalid({ [k]: "Use 60 characters or fewer." });
+    if (v) words[k] = v;
+  }
+  await q("UPDATE firm_settings SET words = jsonb_set(words, $1, $2) WHERE id = 1", [[code], JSON.stringify(words)]);
+  await log(req.user.id, `Changed the ${language} words`);
+  res.json({ ok: true });
 });
 
 r.get("/activity", staffAdmin, async (req, res) => {
