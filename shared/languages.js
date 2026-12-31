@@ -5,13 +5,14 @@ export const PARTS = [["morning", "Good morning"], ["noon", "Good day"], ["after
 export const WORDS = ["Dashboard", "Email", "Cases", "Clients", "Calendar", "Appointments", "Invoices", "Documents", "Staff", "Posters", "Firm", "Administration",
   "My settings", "Sign out", "Search"];
 
+// Sources: omniglot.com (Chichewa, Tumbuka), epmangani.wordpress.com (Lomwe), ciyawo.org (Yao).
 const BUILT_IN = {
   en: Object.fromEntries(PARTS),
   ny: { welcome: "Takulandirani", morning: "Mwadzuka bwanji", noon: "Masana abwino", afternoon: "Mwaswera bwanji", evening: "Madzulo abwino", night: "Usiku wabwino", Dashboard: "Tsamba lalikulu", Email: "Imelo", Cases: "Milandu",
     Clients: "Makasitomala", Calendar: "Kalendala", Documents: "Zikalata", Staff: "Ogwira ntchito", "Sign out": "Tulukani", Search: "Sakani" },
-  lom: Object.fromEntries(PARTS.slice(0, 5).map(([k]) => [k, "Moseriwa"])),
-  tum: { welcome: "Tampokererani", morning: "Mwawuka uli", noon: "Mwatandala uli", afternoon: "Mwatandala uli", evening: "Mise iwemi" },
-  yao: {}, seh: {},
+  lom: { morning: "Ohinasi ophama", noon: "Othana", afternoon: "Othana", evening: "Musekuwa" },
+  tum: { welcome: "Tempokani", morning: "Mwawuka uli", noon: "Mwatandala uli", afternoon: "Mwatandala uli", evening: "Mise iwemi" },
+  yao: { welcome: "Kalibu" }, seh: {},
 };
 
 /** The word in a language, or "" if there is none yet. saved: what the firm has typed in. */
