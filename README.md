@@ -203,7 +203,7 @@ Stop the system. Run `pg_restore --clean --dbname <DATABASE_URL> office.dump` fr
 
 ## Notifications
 
-The bell at the top of every page shows new work and reminders, with a tone. It checks every 45 seconds while the system is open in a tab or in the app, and never when it is closed (`npm run reminders` emails court dates and appointments each morning).
+The bell at the top of every page shows new work and reminders, with a tone. It checks every 45 seconds while the system is open in a tab or in the app, and never when it is closed (with email set up, each notification is also emailed to the work address and to any personal address the person added under My settings, and `npm run reminders` emails court dates and appointments each morning).
 
 | Who | Told about |
 |---|---|

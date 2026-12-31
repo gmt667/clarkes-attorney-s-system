@@ -4,12 +4,13 @@ import bcrypt from "bcryptjs";
 import { one, q, log } from "./db.js";
 import { Form, Invalid, REQUIRED } from "./check.js";
 import { PREFS, prefsOf } from "../shared/choices.js";
+import { canEmail, sendEmail } from "./notify.js";
 
 const r = express.Router();
 export default r;
 
 r.get("/my-settings", async (req, res) => {
-  const u = await one("SELECT username, email, phone, last_login FROM users WHERE id = $1", [req.user.id]);
+  const u = await one("SELECT username, email, personal_email, phone, last_login FROM users WHERE id = $1", [req.user.id]);
   const { n } = await one("SELECT COUNT(*) AS n FROM session WHERE sess->>'uid' = $1 AND sid <> $2 AND expire > now()", [String(req.user.id), req.sessionID]);
   res.json({ me: { ...u, name: req.user.name, role_label: req.user.role_label }, elsewhere: n });
 });
@@ -38,6 +39,24 @@ r.put("/my-settings/phone", async (req, res) => {
   await q("UPDATE users SET phone = $1 WHERE id = $2", [phone, req.user.id]);
   await log(req.user.id, "Changed own phone number");
   res.json({ phone });
+});
+
+/** Notifications are copied to this address, so changing it needs the password. */
+r.put("/my-settings/personal-email", async (req, res) => {
+  const f = new Form(req.body);
+  const email = f.email("personal_email").toLowerCase();
+  const pw = String(req.body.password || "");
+  if (!pw) f.err("password", REQUIRED);
+  f.done();
+  const u = await one("SELECT password, personal_email FROM users WHERE id = $1", [req.user.id]);
+  if (!(await bcrypt.compare(pw, u.password))) throw new Invalid({ password: "That is not your password." });
+  await q("UPDATE users SET personal_email = $1 WHERE id = $2", [email, req.user.id]);
+  await log(req.user.id, email ? "Changed own personal email for notifications" : "Removed own personal email for notifications");
+  res.json({ personal_email: email });
+  // So the person can see it arrives, and notices a wrong address.
+  if (email && email !== u.personal_email && canEmail())
+    await sendEmail(email, "Clarkes Office: notifications will come here", "This address will now get a copy of your office notifications and reminders. If you did not expect this, ignore it and tell the office.\n")
+      .catch(e => console.error("Confirmation email not sent:", e.message));
 });
 
 r.post("/my-settings/sign-out-others", async (req, res) => {

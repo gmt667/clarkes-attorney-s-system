@@ -79,6 +79,7 @@ function Account({ d, reload }) {
           <div><dt>Username</dt><dd>{d.me.username}</dd></div><div><dt>Company email</dt><dd>{d.me.email || "None"}</dd></div></dl>
         {user.can.managesStaff ? <p><Link to={`/staff/${user.id}`}>Change these</Link></p> : <p className="dim">To change these, ask the administrator.</p>}
       </section>
+      <PersonalEmail d={d} />
       <section className="card"><h2>Security</h2>
         <ul className="plain">
           <li><Link to="/two-factor">Two-factor sign-in: {user.two_factor ? "on" : "off"}</Link><span className="dim">A code from your phone when you sign in. Optional.</span></li>
@@ -96,5 +97,22 @@ function Account({ d, reload }) {
         <button className="btn" disabled={form.busy}>Save phone number</button>
       </form>
     </>
+  );
+}
+
+function PersonalEmail({ d }) {
+  const form = useForm({ personal_email: d.me.personal_email, password: "" });
+  const [done, setDone] = useState(false);
+  const set = (k, v) => { setDone(false); form.set(k, v); };
+  const submit = e => form.submit(e, async v => { await put("/my-settings/personal-email", v); form.set("password", ""); setDone(true); });
+  return (
+    <form className="card" onSubmit={submit} noValidate><h2>My personal email</h2>
+      <Fields values={form.values} set={set} errors={form.errors} spec={[
+        { name: "personal_email", label: "Personal email (optional)", type: "email", wide: true, autoComplete: "email", help: "Gets a copy of your notifications and reminders, without client names. Password links still go to your company email only." },
+        { name: "password", label: "Your password, to confirm", type: "password", required: true, wide: true, autoComplete: "current-password" },
+      ]} />
+      <button className="btn" disabled={form.busy}>Save personal email</button>
+      {done && <p className="msg success after" role="status">Saved.</p>}
+    </form>
   );
 }

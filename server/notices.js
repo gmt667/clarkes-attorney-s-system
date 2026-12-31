@@ -5,6 +5,8 @@ import { all, one, q, params } from "./db.js";
 import { eventVis, APPT_ROW } from "./access.js";
 import { EVENT_KINDS, label } from "../shared/choices.js";
 import { addDays, fmt, localDate } from "../shared/time.js";
+import { config } from "./config.js";
+import { canEmail, sendEmail } from "./notify.js";
 
 const HOUR = 3600000;
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -13,8 +15,19 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export async function tell(userIds, { key, title, body = "", url = "/" }) {
   const ids = [...new Set(userIds.filter(Boolean).map(Number))];
   if (!ids.length) return;
-  await q(`INSERT INTO notices (user_id, key, title, body, url) SELECT id, $2, $3, $4, $5 FROM users WHERE id = ANY($1) AND is_active
-    ON CONFLICT (user_id, key) DO NOTHING`, [ids, key, title.slice(0, 200), body.slice(0, 400), url]);
+  const { rows } = await q(`INSERT INTO notices (user_id, key, title, body, url) SELECT id, $2, $3, $4, $5 FROM users WHERE id = ANY($1) AND is_active
+    ON CONFLICT (user_id, key) DO NOTHING RETURNING user_id`, [ids, key, title.slice(0, 200), body.slice(0, 400), url]);
+  // Keys ending ":soon" are not emailed here: the morning reminder email covers those.
+  if (rows.length && !key.endsWith(":soon")) await emailNotice(rows.map(n => n.user_id), title, url);
+}
+
+/** A copy by email, to the work address and any personal one. Only the title and a link: titles never name a client. */
+async function emailNotice(ids, title, url) {
+  if (!canEmail()) return;
+  const people = await all("SELECT email, personal_email FROM users WHERE id = ANY($1)", [ids]);
+  for (const to of new Set(people.flatMap(p => [p.email, p.personal_email]).filter(Boolean)))
+    await sendEmail(to, `Clarkes Office: ${title}`, `${title}\n\nSign in to see it: ${config.APP_URL}${url}\n`)
+      .catch(e => console.error("Notification email not sent:", e.message));
 }
 
 /** New requests from the website go to the administrator, who runs the front desk, and the partners. */

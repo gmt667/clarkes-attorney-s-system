@@ -24,6 +24,8 @@ export const config = {
   EMAIL_HOST_USER: env.EMAIL_HOST_USER || "",
   EMAIL_HOST_PASSWORD: env.EMAIL_HOST_PASSWORD || "",
   DEFAULT_FROM_EMAIL: env.DEFAULT_FROM_EMAIL || env.EMAIL_HOST_USER || "office@localhost",
+  // Where staff open the system, for the link in notification emails.
+  APP_URL: (env.APP_URL || "https://system.clarkesattorneys.mw").replace(/\/+$/, ""),
   // The server's own mail program, for example /usr/sbin/sendmail on cPanel. With it, staff can email from their own company address.
   SENDMAIL: env.SENDMAIL || "",
   // Where staff read their mail. On the server that sends it, that is mail.<company domain>.

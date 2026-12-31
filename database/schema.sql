@@ -310,3 +310,6 @@ DO $$ BEGIN
     ALTER TABLE appointments DROP COLUMN lawyer_id, DROP COLUMN reminded_at;
   END IF;
 END $$;
+
+-- A person's own address that gets a copy of their notifications and reminders. Empty for none.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS personal_email varchar(254) NOT NULL DEFAULT '';

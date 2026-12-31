@@ -538,7 +538,9 @@ test("website enquiry", async () => {
     // Staff can save it, long message and all.
     const { id } = requests[0];
     assert.equal((await s.put(`/appointments/${id}`, { ...requests[0], status: "cancelled" })).status, 200);
-    assert.deepEqual(mails.map(m => [m.to, m.subject]), Array(2).fill(["office@example.com", "Website enquiry: Lease"]));
+    assert.deepEqual(mails.filter(m => m.to === "office@example.com").map(m => m.subject), Array(2).fill("Website enquiry: Lease"));
+    // Partners and the administrator are also told by email, with no name in it.
+    assert.ok(mails.some(m => m.to === "sec@example.com" && m.subject === "Clarkes Office: New website enquiry" && !m.text.includes("Visitor")));
   } finally {
     setSenders();
     await q("UPDATE firm_settings SET booking_open = true WHERE id = 1");
@@ -751,6 +753,26 @@ test("reminders are sent once, without the client's name", async () => {
   assert.equal(sent.length, 1);
   assert.ok(!sent[0].text.includes("My case"));
   assert.ok(sent[0].text.includes("CA/T/1"));
+});
+
+test("notifications and reminders are also emailed to the personal address, without names", async () => {
+  const sent = [];
+  setSenders({ email: { sendMail: async msg => { sent.push(msg); } } });
+  try {
+    const law = await as("lawyer");
+    assert.equal((await law.put("/my-settings/personal-email", { personal_email: "me@home.test", password: "wrong" })).status, 400);
+    assert.equal((await law.put("/my-settings/personal-email", { personal_email: "me@home.test", password: PW })).status, 200);
+    sent.length = 0;
+    await event({ start: new Date(Date.now() + 20 * 60000), title: "Mine Ltd hearing" });
+    await law.get("/notifications");
+    await law.get("/notifications");
+    assert.deepEqual(sent.map(s => s.to).sort(), ["law@example.com", "me@home.test"]);
+    assert.ok(sent.every(s => !s.text.includes("Mine Ltd")));
+    sent.length = 0;
+    await sendReminders({ transport: { sendMail: async msg => { sent.push(msg); } }, log: { log() {}, error() {} } });
+    const own = sent.find(s => s.to === "me@home.test");
+    assert.ok(own.text.includes("CA/T/1") && !own.subject.includes("Mine Ltd") && !own.text.includes("Mine Ltd"));
+  } finally { setSenders(); }
 });
 
 test("only the administrator is created; staff need a company email", async () => {
