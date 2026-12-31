@@ -28,7 +28,6 @@ export function eventVis(u, P) {
 /** For invoices; the query must join matters as `m`. */
 export const invoiceVis = (u, P) => (u.can.seesInvoices ? matterVis(u, "m", P) : "FALSE");
 export function apptVis(u, a, P) {
-  if (u.can.noCases) return "FALSE";
   if (u.can.administers) return "TRUE";
   return isLawyer(u.role) ? `EXISTS (SELECT 1 FROM appointment_lawyers v WHERE v.appointment_id = ${a}.id AND v.user_id = ${P(u.id)})` : "FALSE";
 }
@@ -36,8 +35,8 @@ export function apptVis(u, a, P) {
 /** For the activity log as `a`. It names clients, cases and documents, so IT reads only the lines about accounts, sign-in and the
  *  website, and their own. Listed by what is allowed: a new kind of line stays hidden from IT until it is added here. */
 export function activityVis(u, P) {
-  // Partners and administrators see the whole log, IT's actions included.
-  if (u.can.administers && !u.can.runsSystem) return "TRUE";
+  // Full-access people (partners, administrators, IT) see the whole log, so a powerful account's actions can always be audited.
+  if (u.can.administers) return "TRUE";
   return `(a.user_id = ${P(u.id)} OR a.action ~ '^((Added|Edited|Suspended|Reactivated|Deleted) staff account |Reset the password of |Turned (on|off) |Signed (in with|out) |Changed own |Chose own username |Reset own password|Asked for a password reset|(Posted|Changed|Removed) the picture )')`;
 }
 

@@ -260,26 +260,19 @@ test("everyone emails from their own company address", async () => {
   } finally { setSenders(); }
 });
 
-test("IT support runs the system but has no access to client work, and its account is server-only", async () => {
+test("IT support has full control of the firm and the system, but its account is server-only", async () => {
   await q("INSERT INTO users (username, first_name, role, email, password) SELECT 'tech', 'Tech', 'it', 'tech@example.com', password FROM users WHERE username = 'pat'");
   await q("INSERT INTO users (username, first_name, role, email, password) SELECT 'adm', 'Adm', 'admin', 'adm@example.com', password FROM users WHERE username = 'pat'");
   U.it = await one("SELECT * FROM users WHERE username = 'tech'");
   U.admin = await one("SELECT * FROM users WHERE username = 'adm'");
   const s = await as("it"), p = await as("partner"), e = await event(), i = await invoice("issued");
-  // Accounts, settings, website and its own email.
-  for (const url of ["/staff", "/activity", "/website", "/dashboard", "/email", "/my-settings", "/firm"]) assert.equal((await s.get(url)).status, 200, url);
-  // No client work, by list or by address.
-  for (const url of ["/invoices", "/calendar", "/documents", "/appointments", "/conflicts?q=zebra", "/matters/options", `/matters/${m.id}`, `/clients/${c.id}`, `/dates/${e.id}`, `/invoices/${i.id}`])
-    assert.ok([403, 404].includes((await s.get(url)).status), url);
-  assert.equal((await s.get("/matters")).body.matters?.length || 0, 0);
-  assert.equal((await s.get("/clients")).body.clients?.length || 0, 0);
-  assert.equal((await s.post("/clients", { name: "New Client", kind: "person" })).status, 403);
-  const found = (await s.get("/search?q=mine")).body;
-  assert.deepEqual([found.clients, found.matters, found.invoices], [[], [], []]);
+  // Full access to the whole firm, the same as a partner.
+  for (const url of ["/staff", "/activity", "/website", "/dashboard", "/email", "/my-settings", "/firm", "/invoices", "/calendar",
+    "/documents", "/appointments", "/conflicts?q=zebra", "/matters/options", `/matters/${m.id}`, `/clients/${c.id}`, `/dates/${e.id}`, `/invoices/${i.id}`])
+    assert.equal((await s.get(url)).status, 200, url);
+  assert.equal((await s.post("/clients", { name: "New Client", kind: "person" })).status, 201);
   // The system dashboard, and the system actions only IT has.
   const { body: d } = await s.get("/dashboard");
-  assert.equal(d.workload, undefined);
-  assert.deepEqual([d.open_matters, d.coming, d.requests], [0, [], undefined]);
   assert.ok(d.system.database > 0 && d.system.staff.length === 7 && d.system.online >= 1 && Array.isArray(d.system.errors));
   assert.equal((await p.get("/dashboard")).body.system, undefined);
   assert.deepEqual((await s.post("/system/backup")).body, { started: true });
