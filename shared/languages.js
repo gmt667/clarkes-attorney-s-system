@@ -1,5 +1,5 @@
-// The daily greeting and the menu in Malawi's languages. Only words with a source are built in;
-// the firm adds or corrects any word on the Languages page, so nothing is guessed.
+// The daily greeting and the menu in Malawi’s languages. The built-in words still need a speaker to check them;
+// the firm adds or corrects any word on the Languages page.
 export const LANGUAGES = [["en", "English"], ["ny", "Chichewa"], ["lom", "Lomwe"], ["yao", "Yao"], ["tum", "Tumbuka"], ["seh", "Sena"]];
 export const PARTS = [["morning", "Good morning"], ["afternoon", "Good afternoon"], ["evening", "Good evening"]];
 export const WORDS = ["Dashboard", "Email", "Cases", "Clients", "Calendar", "Appointments", "Invoices", "Documents", "Staff", "Posters", "Firm", "Administration",
