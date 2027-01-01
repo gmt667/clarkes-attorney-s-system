@@ -84,13 +84,7 @@ r.get("/dashboard", async (req, res) => {
     out.week = (await all(`${APPT_ROW}
       WHERE a.status = 'confirmed' AND a.start::date > $1::date AND a.start::date <= $1::date + 7 ORDER BY a.start`, [today])).map(apptOut);
   }
-  if (u.role === "accounts") {
-    out.drafts = (await all(`${INVOICE_ROW} WHERE i.status = 'draft' ORDER BY i.id DESC LIMIT 20`)).map(invoiceOut);
-    out.payments = await all(`SELECT p.id, p.amount, p.date, p.method, i.id AS invoice_id, i.number, c.name AS client_name FROM payments p
-      JOIN invoices i ON i.id = p.invoice_id JOIN matters m ON m.id = i.matter_id JOIN clients c ON c.id = m.client_id
-      ORDER BY p.date DESC, p.id DESC LIMIT 10`);
-    out.paid_month = (await one("SELECT COALESCE(SUM(amount), 0) AS s FROM payments WHERE date >= $1::date", [month])).s;
-  }
+  if (u.can.decidesRequests) out.staff_waiting = (await one("SELECT COUNT(*) AS n FROM staff_requests WHERE status = 'waiting' AND user_id <> $1", [u.id])).n;
   res.json(out);
 });
 

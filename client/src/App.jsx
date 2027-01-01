@@ -15,6 +15,7 @@ import { InvoiceList, InvoiceDetail, InvoiceForm } from "./pages/invoices.jsx";
 import { DocList, DocNew, DocUpload, DocView } from "./pages/documents.jsx";
 import Languages from "./pages/languages.jsx";
 import { greeting, say } from "../../shared/languages.js";
+import { Requests, Reports } from "./pages/staff-desk.jsx";
 import Mailboxes from "./pages/mailboxes.jsx";
 import { WebsitePictures } from "./pages/website.jsx";
 import { MySettings } from "./pages/settings.jsx";
@@ -41,6 +42,8 @@ export default function App() {
         <Route element={<Shell />}>
           <Route index element={<Dashboard />} />
           <Route path="password" element={<Password />} />
+          <Route path="requests" element={<Requests />} />
+          <Route path="reports" element={<Reports />} />
           <Route path="email" element={<Email />} />
           <Route path="email/inbox" element={<Inbox />} />
           <Route path="email/inbox/:uid" element={<InboxMessage />} />
@@ -101,6 +104,7 @@ const OFFICE_MENU = [
   ["Firm", [["/cases", "Cases"], ["/clients", "Clients"], ["/calendar", "Calendar"], ["/appointments", "Appointments"], ["/invoices", "Invoices"], ["/documents", "Documents"], ["/conflict-check", "Conflict check"]]],
   ["Administration", [["/staff", "Staff"], ["/company-email", "Company email"], ["/website-pictures", "Website pictures"], ["/posters", "Posters"], ["/activity", "Activity log"], ["/settings", "Firm settings"], ["/languages", "Languages"]]],
 ];
+const STAFF_DESK = ["My requests", [["/requests", "Leave and loans"], ["/reports", "Reports"]]];
 const MENUS = {
   partner: OFFICE_MENU,
   admin: OFFICE_MENU,
@@ -119,12 +123,10 @@ const MENUS = {
     [null, [["/", "Dashboard"], ["/email", "Email"]]],
     ...OFFICE_MENU.slice(1),
   ],
-  accounts: [
-    [null, [["/", "Dashboard"], ["/email", "Email"]]],
-    ["Billing", [["/invoices", "Invoices"], ["/invoices/new", "New invoice"]]],
-    ["Records", [["/clients", "Clients"], ["/cases", "Cases"], ["/documents", "Documents"]]],
-  ],
 };
+// Everyone can ask for leave or a loan, and send reports.
+for (const role of Object.keys(MENUS)) if (role !== "partner") MENUS[role] = [...MENUS[role], STAFF_DESK];
+MENUS.partner = [...OFFICE_MENU, STAFF_DESK];
 const SECTIONS = { "/email": /^\/email/, "/cases": /^\/cases/, "/clients": /^\/clients/, "/calendar": /^\/(calendar|dates)/, "/appointments": /^\/appointments/,
   "/invoices": /^\/invoices(?!\/new)/, "/staff": /^\/staff/, "/documents": /^\/documents/ };
 

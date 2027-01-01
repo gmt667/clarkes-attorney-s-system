@@ -5,7 +5,6 @@ export const ROLES = [
   ["admin", "Administrator"],
   ["lawyer", "Lawyer"],
   ["consultant", "Legal Consultant"],
-  ["accounts", "Accounts"],
   ["intern", "Intern"],
   ["process", "Process server"],
   ["logistics", "Logistics"],
@@ -45,21 +44,29 @@ export function abilities(role) {
     managesStaff: full,
     runsSystem: role === "it", // the system dashboard and system actions (backup, restart)
     noCases: ["process", "logistics"].includes(role), // no case files, clients or documents
-    seesAllMatters: full || role === "accounts",
+    seesAllMatters: full,
     tasksOnly: ["process", "logistics"].includes(role),
     seesCaseWork: full || legal || role === "intern",
     editsCases: full || legal,
-    managesClients: full || legal || role === "accounts",
-    seesDates: role !== "accounts",
+    managesClients: full || legal,
+    seesDates: true,
     managesDates: full || legal,
     usesDocuments: !["process", "logistics"].includes(role),
-    seesInvoices: full || isLawyer(role) || role === "accounts",
-    managesInvoices: full || role === "accounts",
+    seesInvoices: full || isLawyer(role),
+    managesInvoices: full,
     seesAppointments: full || legal,
     postsToWebsite: full,
+    decidesRequests: ["partner", "admin"].includes(role), // answers leave and loan requests, and reads staff reports
     createsMailboxes: ["partner", "it"].includes(role), // new company email addresses
   };
 }
+
+export const REQUEST_KINDS = [["annual", "Annual leave"], ["sick", "Sick leave"], ["study", "School or study leave"], ["maternity", "Maternity or paternity leave"],
+  ["compassionate", "Compassionate leave"], ["leave", "Other leave"], ["loan", "Loan"], ["advance", "Salary advance"], ["other", "Other request"]];
+export const LEAVE_KINDS = ["annual", "sick", "study", "maternity", "compassionate", "leave"];
+export const MONEY_KINDS = ["loan", "advance"];
+export const REQUEST_STATUS = [["waiting", "Waiting"], ["approved", "Approved"], ["declined", "Declined"], ["cancelled", "Cancelled"]];
+export const REPORT_PERIODS = [["week", "Weekly"], ["month", "Monthly"]];
 
 /** Groups in the website's gallery. */
 export const PICTURE_KINDS = [["event", "Firm Event"], ["greeting", "Season's Greetings"], ["commemoration", "Firm Commemoration"], ["notice", "Firm Notice"], ["public", "Public Notice"],

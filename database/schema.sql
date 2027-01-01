@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS users (
   last_name varchar(150) NOT NULL DEFAULT '',
   email varchar(254) NOT NULL DEFAULT '',
   phone varchar(30) NOT NULL DEFAULT '',
-  role varchar(12) NOT NULL DEFAULT 'lawyer' CHECK (role IN ('partner', 'admin', 'lawyer', 'consultant', 'accounts', 'intern', 'process', 'logistics', 'it')),
+  role varchar(12) NOT NULL DEFAULT 'lawyer' CHECK (role IN ('partner', 'admin', 'lawyer', 'consultant', 'intern', 'process', 'logistics', 'it')),
   is_active boolean NOT NULL DEFAULT true,
   must_change_password boolean NOT NULL DEFAULT false,
   last_login timestamptz,
@@ -265,9 +265,12 @@ CREATE TABLE IF NOT EXISTS site_pictures (
 
 -- Roles added later: intern, process server and logistics.
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+-- There is no Accounts role any more: the administrator does that work. An old Accounts sign-in is suspended, not
+-- given the administrator's wider access. Its records stay, and an administrator can reactivate it.
+UPDATE users SET role = 'admin', is_active = false WHERE role = 'accounts';
 -- There is no receptionist role any more: the administrator does that work.
 UPDATE users SET role = 'admin' WHERE role = 'secretary';
-ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('partner', 'admin', 'lawyer', 'consultant', 'accounts', 'intern', 'process', 'logistics', 'it'));
+ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('partner', 'admin', 'lawyer', 'consultant', 'intern', 'process', 'logistics', 'it'));
 
 -- Two-factor sign-in, for staff who turn it on. The secret is encrypted; only hashes of the backup codes are kept.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret text;
@@ -313,3 +316,36 @@ END $$;
 
 -- A person's own address that gets a copy of their notifications and reminders. Empty for none.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS personal_email varchar(254) NOT NULL DEFAULT '';
+
+-- Leave, loan and other requests from staff.
+CREATE TABLE IF NOT EXISTS staff_requests (
+  id serial PRIMARY KEY,
+  user_id int NOT NULL REFERENCES users,
+  kind varchar(16) NOT NULL,
+  start_date date,
+  end_date date,
+  amount numeric(14, 2),
+  months int,
+  reason text NOT NULL DEFAULT '',
+  status varchar(10) NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'approved', 'declined', 'cancelled')),
+  decided_by int REFERENCES users,
+  decided_at timestamptz,
+  answer text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Weekly and monthly work reports. start_date is the Monday of the week, or the first of the month.
+CREATE TABLE IF NOT EXISTS staff_reports (
+  id serial PRIMARY KEY,
+  user_id int NOT NULL REFERENCES users,
+  period varchar(5) NOT NULL CHECK (period IN ('week', 'month')),
+  start_date date NOT NULL,
+  done text NOT NULL,
+  problems text NOT NULL DEFAULT '',
+  plans text NOT NULL DEFAULT '',
+  reply text NOT NULL DEFAULT '',
+  reviewed_by int REFERENCES users,
+  reviewed_at timestamptz,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_id, period, start_date)
+);

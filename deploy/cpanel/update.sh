@@ -20,7 +20,7 @@ cd "$APP" || stop "no $APP folder."
 URL=$(sed -n 's/^DATABASE_URL=//p' .env | tail -1 | tr -d "\"'\r")
 [ -n "$URL" ] || stop "no DATABASE_URL in .env."
 DOCS=$(sed -n 's/^DOCS_DIR=//p' .env | tail -1 | tr -d "\"'\r"); DOCS="${DOCS:-$APP/data/documents}"
-accounts() { psql "$URL" -v ON_ERROR_STOP=1 -Atc "SELECT id, username, password, role, is_active FROM users ORDER BY id"; }
+accounts() { psql "$URL" -v ON_ERROR_STOP=1 -Atc "SELECT id, username, password, CASE WHEN role = 'accounts' THEN 'admin' ELSE role END, is_active AND role <> 'accounts' FROM users ORDER BY id"; }
 counts() { psql "$URL" -v ON_ERROR_STOP=1 -Atc "SELECT (SELECT COUNT(*) FROM users), (SELECT COUNT(*) FROM clients), (SELECT COUNT(*) FROM matters), (SELECT COUNT(*) FROM documents), (SELECT COUNT(*) FROM invoices), (SELECT COUNT(*) FROM appointments)"; }
 
 say "Backup"

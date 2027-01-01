@@ -18,7 +18,7 @@ With Docker (`docker compose up`), a PostgreSQL server comes with the system and
 
 | Table | Holds |
 |---|---|
-| `users` | Staff accounts: username, name, role (partner, admin, lawyer, accounts, intern, process, logistics), company email, phone, password hash |
+| `users` | Staff accounts: username, name, role (partner, admin, lawyer, consultant, intern, process, logistics), company email, phone, password hash |
 | `firm_settings` | One row: the firm's name, address, phones, email, TPIN, VAT rate, payment details |
 | `clients` | People and companies the firm acts for |
 | `matters` | Cases: file number, client, lead lawyer, practice area, status, court details |

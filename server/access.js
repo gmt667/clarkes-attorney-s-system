@@ -84,7 +84,7 @@ export const teamOptions = current => {
        ORDER BY first_name, last_name, username`);
 };
 export const peopleOptions = current =>
-  all(`SELECT id, uname(u) AS name FROM users u WHERE (is_active AND role NOT IN ('accounts', 'it'))${keep(current)} ORDER BY first_name, last_name, username`);
+  all(`SELECT id, uname(u) AS name FROM users u WHERE (is_active AND role <> 'it')${keep(current)} ORDER BY first_name, last_name, username`);
 export function clientOptions(u, current) {
   const P = params();
   return all(`SELECT c.id, c.name FROM clients c WHERE ${clientVis(u, "c", P)}${keep(current, "c.id")} ORDER BY c.name`, P.values);

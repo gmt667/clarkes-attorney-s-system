@@ -14,8 +14,7 @@ export async function seedDemo() {
       [username, first, last, role]).then(r => r.id);
     const a = await staff("sample.lawyer1", "Sample", "Lawyer One", "lawyer");
     const b = await staff("sample.lawyer2", "Sample", "Lawyer Two", "lawyer");
-    await staff("sample.admin", "Sample", "Admin", "admin");
-    const acc = await staff("sample.accounts", "Sample", "Accounts", "accounts");
+    const acc = await staff("sample.admin", "Sample", "Admin", "admin");
     const today = localDate(), year = today.slice(0, 4);
     const at = (d, h) => fromLocal(`${addDays(today, d)}T${String(h).padStart(2, "0")}:00`);
     const client = (name, kind, extra = {}) => one(`INSERT INTO clients (name, kind, contact_person, phone, created_by) VALUES ($1, $2, $3, $4, $5) RETURNING id`,

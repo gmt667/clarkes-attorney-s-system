@@ -24,6 +24,7 @@ import visits from "./visits.js";
 import twoFactor from "./twofactor.js";
 import settings from "./settings.js";
 import systemRoutes from "./routes/system.js";
+import staffDesk from "./routes/staff-desk.js";
 import { noteError } from "./system.js";
 
 // Inline style attributes are allowed for text alignment in letters (the editor sets them); scripts stay locked to this site.
@@ -66,6 +67,7 @@ export function createApp() {
   api.use(appointments);
   api.use("/invoices", invoices);
   api.use("/system", systemRoutes);
+  api.use(staffDesk);
   api.use(admin);
   api.use((req, res, next) => next(new HttpError(404, "Not found.")));
   api.use((err, req, res, next) => {

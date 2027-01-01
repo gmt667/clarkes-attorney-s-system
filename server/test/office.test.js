@@ -23,7 +23,7 @@ const { migrate } = await import("../scripts/migrate.js");
 const { default: request } = await import("supertest");
 const { createApp } = await import("../app.js");
 const { abilities, prefsOf, isQuiet, PICTURE_KINDS } = await import("../../shared/choices.js");
-const { pool, one, q, nextNumber } = await import("../db.js");
+const { pool, one, q, all, nextNumber } = await import("../db.js");
 const { hashPassword } = await import("../auth.js");
 const { totp, base32 } = await import("../twofactor.js");
 const { setSenders } = await import("../notify.js");
@@ -45,7 +45,7 @@ beforeEach(async () => {
   const hash = await hashPassword(PW);
   const mk = (username, role) => one("INSERT INTO users (username, first_name, role, email, password) VALUES ($1, $1, $2, $3, $4) RETURNING *",
     [username, role, `${username}@example.com`, hash]);
-  U = { partner: await mk("pat", "partner"), lawyer: await mk("law", "lawyer"), secretary: await mk("sec", "admin"), accounts: await mk("acc", "accounts") };
+  U = { partner: await mk("pat", "partner"), lawyer: await mk("law", "lawyer"), secretary: await mk("sec", "admin"), accounts: await mk("acc", "intern") };
   U.other = await mk("other", "lawyer");
   c = await one("INSERT INTO clients (name, created_by) VALUES ('Mine Ltd', $1) RETURNING *", [U.lawyer.id]);
   c2 = await one("INSERT INTO clients (name, created_by) VALUES ('Hidden Client', $1) RETURNING *", [U.other.id]);
@@ -157,7 +157,7 @@ test("each page says who used it before, only to people who may open it", async 
     assert.ok(Array.isArray(await visit(p, page)), page);
     assert.equal(await visit(o, page), 404, page);
   }
-  assert.ok(Array.isArray(await visit(acc, `/invoices/${i.id}`)));
+  assert.equal(await visit(acc, `/invoices/${i.id}`), 404);
   for (const page of [`/documents/${doc.id}`, `/dates/${e.id}`, "/appointments", "/staff"]) assert.equal(await visit(acc, page), 404, page);
   for (const page of ["/staff", `/staff/${U.other.id}`, "/activity", "/constructor", "/cases/1;x", ""]) assert.equal(await visit(l, page), 404, page);
   assert.equal((await anon().post("/visits", { page: "/cases" })).status, 401);
@@ -317,8 +317,7 @@ test("pages open for each role", async () => {
     "/appointments", "/appointments?show=all", "/appointments/options", `/appointments/${a.id}`];
   const bills = ["/invoices", "/invoices?show=all", `/invoices/${inv.id}`];
   const manage = ["/invoices/options"], admin = ["/staff", "/firm", "/activity"];
-  const can = { partner: [...common, ...work, ...bills, ...manage, ...admin], lawyer: [...common, ...work, ...bills],
-    accounts: [...common, ...bills, ...manage] };
+  const can = { partner: [...common, ...work, ...bills, ...manage, ...admin], lawyer: [...common, ...work, ...bills] };
   for (const [role, ok] of Object.entries(can)) {
     const s = await as(role);
     for (const url of can.partner) assert.equal((await s.get(url)).status === 200, ok.includes(url), `${role} ${url}`);
@@ -326,7 +325,7 @@ test("pages open for each role", async () => {
 });
 
 test("each role gets its own Today page", async () => {
-  const keys = { partner: "workload", lawyer: "my_matters", accounts: "drafts" };
+  const keys = { partner: "workload", lawyer: "my_matters" };
   for (const [role, key] of Object.entries(keys)) {
     const d = (await (await as(role)).get("/dashboard")).body;
     for (const [r2, k2] of Object.entries(keys)) assert.equal(k2 in d, r2 === role, `${role} sees ${k2}`);
@@ -605,10 +604,10 @@ test("notifications: enquiries to reception and partners, reminders to each pers
   // Given by someone else
   await people.secretary.post("/dates", { kind: "meeting", title: "Plan", matter_id: m.id, start: toLocalInput(at(10, 40)), assigned_to: U.lawyer.id, remind_days: 3 });
   assert.ok((await titles("lawyer"))[0].startsWith("Meeting for you:"));
-  // Money: accounts and partners
+  // Money: the administrator and partners
   const i = await invoice("issued");
   await q("UPDATE invoices SET due = $1 WHERE id = $2", [addDays(localDate(), -3), i.id]);
-  assert.deepEqual(await titles("accounts"), ["1 invoice overdue"]);
+  assert.ok((await titles("secretary")).includes("1 invoice overdue"));
   assert.equal((await titles("partner"))[0], "1 invoice overdue");
   assert.equal((await titles("lawyer")).length, 4);
   // No title names the visitor or client.
@@ -627,7 +626,7 @@ test("checking for notifications does not keep someone signed in", async () => {
 });
 
 test("invoice life", async () => {
-  const s = await as("accounts");
+  const s = await as("secretary");
   const d = { matter_id: m.id, date: "2026-01-01", due: "2026-01-31", vat_rate: "10",
     lines: [{ description: "A", quantity: "1.5", rate: "1000" }, { description: "B", quantity: "1", rate: "500" }, { description: "", quantity: "1", rate: "" }] };
   const made = await s.post("/invoices", d);
@@ -719,14 +718,14 @@ test("only an account with no work on file can be deleted; the activity log keep
 test("an invoice carries the client's phone and email for sending it", async () => {
   await q("UPDATE clients SET phone = '0999 123 456', email = 'mine@example.org' WHERE id = $1", [c.id]);
   const i = await invoice("issued");
-  const r = await (await as("accounts")).get(`/invoices/${i.id}`);
+  const r = await (await as("secretary")).get(`/invoices/${i.id}`);
   assert.equal(r.body.invoice.client_phone, "0999 123 456");
   assert.equal(r.body.invoice.client_email, "mine@example.org");
 });
 
 test("an invoice downloads as a PDF, only for people who can see it", async () => {
   const i = await invoice("issued");
-  const r = await (await as("accounts")).get(`/invoices/${i.id}/pdf`).buffer(true);
+  const r = await (await as("secretary")).get(`/invoices/${i.id}/pdf`).buffer(true);
   assert.equal(r.status, 200);
   assert.equal(r.headers["content-type"], "application/pdf");
   assert.match(r.headers["content-disposition"], /^attachment; filename="Invoice INV-2026-\d+\.pdf"$/);
@@ -1119,4 +1118,59 @@ test("the greeting changes each day, and words are added only by those in charge
   assert.equal(greeting(words, new Date("2027-01-07T08:00:00+02:00")).words, "Typed words");
   assert.equal((await law.get("/me")).body.user.prefs.language, "en");
   await q("UPDATE firm_settings SET words = '{}'");
+});
+
+test("leave and loan requests are answered by a partner or administrator, never your own", async () => {
+  const law = await as("lawyer"), other = await as("other"), pat = await as("partner"), adm = await as("secretary");
+  assert.ok((await law.post("/requests", { kind: "sick" })).body.errors.start_date);
+  assert.ok((await law.post("/requests", { kind: "annual", start_date: "2030-02-02", end_date: "2030-02-01" })).body.errors.end_date);
+  const bad = (await law.post("/requests", { kind: "loan" })).body.errors;
+  assert.ok(bad.amount && bad.months && bad.reason);
+  const { id } = (await law.post("/requests", { kind: "sick", start_date: "2030-02-01", end_date: "2030-02-03", reason: "Malaria", status: "approved" })).body;
+  const loan = (await law.post("/requests", { kind: "loan", amount: "250000", months: 5, reason: "School fees" })).body.id;
+  assert.equal((await other.get("/requests")).body.mine.length, 0);
+  assert.equal((await other.get("/requests")).body.waiting, undefined);
+  assert.equal((await other.post(`/requests/${id}/decide`, { status: "approved" })).status, 403);
+  assert.equal((await other.post(`/requests/${id}/cancel`)).status, 404);
+  assert.equal((await adm.get("/requests")).body.waiting.length, 2);
+  assert.equal((await adm.get("/dashboard")).body.staff_waiting, 2);
+  const notes = await all("SELECT title, body FROM notices WHERE key = $1", [`request:${id}`]);
+  assert.equal(notes.length, 2);
+  for (const n of notes) assert.ok(!/sick|Malaria/i.test(n.title + n.body), "the reason stays inside the system");
+  assert.equal((await adm.post(`/requests/${id}/decide`, { status: "cancelled" })).status, 400);
+  assert.equal((await adm.post(`/requests/${id}/decide`, { status: "approved", answer: "Get well" })).status, 200);
+  assert.equal((await pat.post(`/requests/${id}/decide`, { status: "declined" })).status, 409);
+  assert.equal((await law.post(`/requests/${id}/cancel`)).status, 404);
+  assert.equal((await law.post(`/requests/${loan}/cancel`)).status, 200);
+  const mine = (await law.get("/requests")).body.mine;
+  assert.deepEqual(mine.map(x => x.status), ["cancelled", "approved"]);
+  assert.equal((await pat.get("/requests")).body.away.length, 1);
+  const own = (await adm.post("/requests", { kind: "other", reason: "A new chair" })).body.id;
+  assert.equal((await adm.post(`/requests/${own}/decide`, { status: "approved" })).status, 403);
+  assert.equal((await pat.post(`/requests/${own}/decide`, { status: "approved" })).status, 200);
+});
+
+test("weekly and monthly reports go to partners and administrators", async () => {
+  const law = await as("lawyer"), other = await as("other"), pat = await as("partner");
+  const send = { period: "week", date: "2026-01-08", done: "Filed two applications" };
+  const { id } = (await law.post("/reports", send)).body;
+  assert.equal((await law.post("/reports", { ...send, date: "2026-01-09", done: "Filed three" })).body.id, id, "the same week is replaced");
+  assert.equal((await law.post("/reports", { ...send, period: "month" })).status, 201);
+  assert.ok((await law.post("/reports", { ...send, date: "2999-01-01" })).body.errors.date);
+  assert.ok((await law.post("/reports", { period: "week", date: "2026-01-08" })).body.errors.done);
+  const mine = (await law.get("/reports")).body.mine;
+  assert.deepEqual(mine.map(x => [x.period, x.start_date]), [["week", "2026-01-05"], ["month", "2026-01-01"]]);
+  assert.equal((await other.get("/reports")).body.team, undefined);
+  assert.equal((await other.post(`/reports/${id}/reply`, {})).status, 403);
+  assert.equal((await pat.get("/reports")).body.team.length, 2);
+  assert.equal((await pat.post(`/reports/${id}/reply`, { reply: "Good" })).status, 200);
+  assert.equal((await law.post("/reports", send)).status, 409);
+});
+
+test("an old Accounts sign-in is suspended, not made an administrator with access", async () => {
+  await q("ALTER TABLE users DROP CONSTRAINT users_role_check");
+  await q("UPDATE users SET role = 'accounts' WHERE username = 'acc'");
+  await migrate({ url: testUrl, quiet: true });
+  assert.deepEqual(await one("SELECT role, is_active FROM users WHERE username = 'acc'"), { role: "admin", is_active: false });
+  assert.equal((await one("SELECT COUNT(*) AS n FROM users WHERE is_active")).n, 4);
 });

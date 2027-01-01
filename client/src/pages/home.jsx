@@ -14,7 +14,7 @@ export function Dashboard() {
   const state = useLoad("/dashboard");
   const { reload } = state;
   useEffect(() => { window.addEventListener("office-news", reload); return () => window.removeEventListener("office-news", reload); }, [reload]);
-  const Page = { partner: PartnerToday, admin: AdminToday, lawyer: LawyerToday, consultant: LawyerToday, accounts: AccountsToday, intern: InternToday, process: ProcessToday, logistics: LogisticsToday, it: ITToday }[u.role];
+  const Page = { partner: PartnerToday, admin: AdminToday, lawyer: LawyerToday, consultant: LawyerToday, intern: InternToday, process: ProcessToday, logistics: LogisticsToday, it: ITToday }[u.role];
   return <Loaded state={state}>{d => <Page d={d} />}</Loaded>;
 }
 
@@ -57,6 +57,9 @@ const ForgottenPasswords = ({ d }) => d.reset_requests.length > 0 && <section cl
         <ul className="plain">{d.reset_requests.map(r => (
           <li key={r.id}><Link to={`/staff/${r.id}`}>{r.name}</Link><span className="dim">{r.phone || "No phone on file"}, {r.email}, asked {fmt(r.created_at, "j M, H:i")}</span></li>
         ))}</ul></section>;
+const StaffWaiting = ({ d }) => d.staff_waiting > 0 && (
+  <section className="card alert"><h2>Staff requests</h2><p><Link to="/requests">{plural(d.staff_waiting, "request")} waiting for your answer</Link></p></section>
+);
 const Workload = ({ d }) => (
   <section className="card workload"><h2>Lawyers' workload</h2><div className="scroll"><table>
         <thead><tr><th>Lawyer</th><th className="n">Open cases led</th><th className="n">Dates in next 14 days</th><th className="n">Past dates, no outcome</th></tr></thead>
@@ -78,6 +81,7 @@ function PartnerToday({ d }) {
         <Link className="btn" to="/cases/new">Open a case</Link><Link className="btn quiet" to="/staff">Staff</Link><Link className="btn quiet" to="/activity">Activity log</Link><PostPicture />
       </Head>
       <FirmFigures d={d} />
+      <StaffWaiting d={d} />
       <ForgottenPasswords d={d} />
       <Overdue d={d} />
       <Workload d={d} />
@@ -124,8 +128,9 @@ function AdminToday({ d }) {
       <Head title="Dashboard" sub={fmt(d.today, "l j F Y")}>
         <Link className="btn" to="/staff/new">New staff account</Link><Link className="btn quiet" to="/appointments/new">New appointment</Link>
         <Link className="btn quiet" to="/cases/new">Open a case</Link><Link className="btn quiet" to="/clients/new">New client</Link>
-        <Link className="btn quiet" to="/dates/new">Add a date</Link><PostPicture />
+        <Link className="btn quiet" to="/dates/new">Add a date</Link><Link className="btn quiet" to="/invoices/new">New invoice</Link><PostPicture />
       </Head>
+      <StaffWaiting d={d} />
       <ForgottenPasswords d={d} />
       <div className="cols even"><Requests d={d} always /><TodayAppointments d={d} /></div>
       <FirmFigures d={d} />
@@ -281,33 +286,6 @@ const LogisticsToday = ({ d }) => <Jobs d={d} title="Deliveries and errands" tod
   nothing="No deliveries or errands today." done="Done in the last 30 days" />;
 
 // Accounts: money owed, drafts to issue, payments coming in.
-function AccountsToday({ d }) {
-  return (
-    <>
-      <Head title="Dashboard" sub={fmt(d.today, "l j F Y")}>
-        <Link className="btn" to="/invoices/new">New invoice</Link><Link className="btn quiet" to="/invoices?show=overdue">Overdue invoices</Link>
-      </Head>
-      <section className="card figures grid">
-        <Fig to="/invoices" value={`MWK ${mwk(d.owed)}`} text={`owed on ${plural(d.unpaid_count, "invoice")}`} />
-        <Fig to="/invoices?show=overdue" value={d.late.length} text={`overdue invoice${d.late.length === 1 ? "" : "s"}`} />
-        <Fig to="/invoices?show=all" value={`MWK ${mwk(d.paid_month)}`} text="received this month" />
-        <Fig to="/invoices?show=draft" value={d.drafts.length} text={`draft${d.drafts.length === 1 ? "" : "s"} to issue`} />
-      </section>
-      <LateInvoices d={d} />
-      <div className="cols even">
-        <section className="card"><h2>Drafts waiting to be issued</h2>
-          {d.drafts.length ? <ul className="plain">{d.drafts.map(i => (
-            <li key={i.id}><Link to={`/invoices/${i.id}`}>{i.number}</Link><span className="dim">{i.client_name}, MWK {mwk(i.total)}</span></li>
-          ))}</ul> : <p className="dim">No drafts.</p>}</section>
-        <section className="card"><h2>Latest payments</h2>
-          {d.payments.length ? <ul className="plain">{d.payments.map(p => (
-            <li key={p.id}><Link to={`/invoices/${p.invoice_id}`}>MWK {mwk(p.amount)} on {p.number}</Link><span className="dim">{p.client_name}, {fmt(p.date, "j M Y")}</span></li>
-          ))}</ul> : <p className="dim">No payments yet.</p>}</section>
-      </div>
-    </>
-  );
-}
-
 export function Search() {
   const [params] = useSearchParams();
   const q = params.get("q") || "";

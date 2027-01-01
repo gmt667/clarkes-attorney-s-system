@@ -88,7 +88,7 @@ export function EventForm() {
       if (id && d.event.done) return <><Head title="Edit date" /><p className="msg info">This date already has an outcome, so it can no longer be changed. <Link to={`/dates/${id}`}>Back to the date</Link></p></>;
       const initial = id
         ? { ...d.event, matter_id: String(d.event.matter_id), assigned_to: String(d.event.assigned_to), start: toLocalInput(d.event.start), remind_days: String(d.event.remind_days) }
-        : { kind: "court", title: "", matter_id: params.get("case") || "", start: "", place: "", assigned_to: u.role === "accounts" ? "" : String(u.id), remind_days: "3" };
+        : { kind: "court", title: "", matter_id: params.get("case") || "", start: "", place: "", assigned_to: String(u.id), remind_days: "3" };
       return <EventFormBody id={id} initial={initial} options={id ? d.options : d} />;
     }}</Loaded>
   );
