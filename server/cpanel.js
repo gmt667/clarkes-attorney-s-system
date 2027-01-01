@@ -31,3 +31,5 @@ async function call(fn, args) {
 export const listMailboxes = async () => (await call("list_pops", {})).map(m => String(m.email).toLowerCase())
   .filter(a => a.endsWith(`@${config.COMPANY_EMAIL_DOMAIN}`)).sort();
 export const addMailbox = (name, password) => call("add_pop", { email: name, domain: config.COMPANY_EMAIL_DOMAIN, password, quota: 1024 });
+/** Removes the mailbox and every message in it. */
+export const deleteMailbox = name => call("delete_pop", { email: name, domain: config.COMPANY_EMAIL_DOMAIN });

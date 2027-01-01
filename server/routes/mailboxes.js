@@ -1,21 +1,31 @@
-// New company email addresses. It only makes new ones: nothing here can open, reset or remove a mailbox.
+// Company email addresses: make new ones and delete unused ones. Nothing here can open or reset a mailbox.
 import express from "express";
 import { config } from "../config.js";
-import { log } from "../db.js";
+import { all, one, log } from "../db.js";
 import { Form, HttpError, Invalid, REQUIRED } from "../check.js";
 import { allow } from "../access.js";
-import { canMakeMailboxes, listMailboxes, addMailbox } from "../cpanel.js";
+import { canMakeMailboxes, listMailboxes, addMailbox, deleteMailbox } from "../cpanel.js";
 
 const r = express.Router();
 export default r;
 
 const may = allow("createsMailboxes");
 const NAME = /^[a-z0-9]+([._-][a-z0-9]+)*$/;
-const ready = () => { if (!canMakeMailboxes()) throw new HttpError(503, "Creating email addresses is not set up on this server."); };
+const ready = () => { if (!canMakeMailboxes()) throw new HttpError(503, "Company email addresses cannot be managed on this server."); };
+
+/** Addresses that must stay, each with the reason. */
+async function kept() {
+  const out = {};
+  for (const u of await all("SELECT lower(email) AS email FROM users WHERE is_active AND email <> ''")) out[u.email] = "Used by a staff account. Switch the account off first.";
+  const firm = (await one("SELECT email FROM firm_settings WHERE id = 1"))?.email;
+  for (const a of [`info@${config.COMPANY_EMAIL_DOMAIN}`, config.DEFAULT_FROM_EMAIL, firm])
+    if (a) out[a.toLowerCase()] = "The firm's own address. The website and system use it.";
+  return out;
+}
 
 r.get("/mailboxes", may, async (req, res) => {
   const available = canMakeMailboxes();
-  res.json({ available, domain: config.COMPANY_EMAIL_DOMAIN, rows: available ? await listMailboxes() : [] });
+  res.json({ available, domain: config.COMPANY_EMAIL_DOMAIN, rows: available ? await listMailboxes() : [], kept: await kept() });
 });
 
 r.post("/mailboxes", may, async (req, res) => {
@@ -33,5 +43,17 @@ r.post("/mailboxes", may, async (req, res) => {
   if ((await listMailboxes()).includes(address)) throw new Invalid({ name: `${address} already exists.` });
   await addMailbox(name, password);
   await log(req.user.id, `Created the email address ${address}`);
+  res.json({ address });
+});
+
+r.post("/mailboxes/delete", may, async (req, res) => {
+  ready();
+  const address = String(req.body.address || "").toLowerCase();
+  if (!(await listMailboxes()).includes(address)) throw new HttpError(404, "There is no such address.");
+  const why = (await kept())[address];
+  if (why) throw new HttpError(409, why);
+  if (String(req.body.typed || "").trim().toLowerCase() !== address) throw new Invalid({ typed: "Type the whole address to confirm." });
+  await deleteMailbox(address.slice(0, address.lastIndexOf("@")));
+  await log(req.user.id, `Deleted the email address ${address}`);
   res.json({ address });
 });

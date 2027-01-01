@@ -1098,6 +1098,7 @@ test("partners and IT create company email addresses, and nobody else", async ()
   const boxes = [`info@${D}`, "x@other.mw"], made = [];
   setCpanel(async (fn, args) => {
     if (fn === "list_pops") return { status: 1, data: boxes.map(email => ({ email })) };
+    if (fn === "delete_pop") { boxes.splice(boxes.indexOf(`${args.email}@${args.domain}`), 1); return { status: 1, data: "" }; }
     made.push(args); boxes.push(`${args.email}@${args.domain}`); return { status: 1, data: "" };
   });
   try {
@@ -1112,6 +1113,17 @@ test("partners and IT create company email addresses, and nobody else", async ()
     assert.equal(made[0].email, "mary.banda");
     const seen = JSON.stringify((await q("SELECT * FROM audit_log")).rows);
     assert.ok(seen.includes("mary.banda@") && !seen.includes(good.password));
+
+    const address = `mary.banda@${D}`, del = (who, a, typed = a) => who.post("/mailboxes/delete", { address: a, typed });
+    for (const role of ["lawyer", "secretary"]) assert.equal((await del(await as(role), address)).status, 403, role);
+    assert.equal((await del(partner, `info@${D}`)).status, 409, "the firm's address stays");
+    assert.equal((await del(partner, "x@other.mw")).status, 404);
+    assert.equal((await del(partner, address, "mary")).status, 400, "the whole address must be typed");
+    await q("UPDATE users SET email = $1 WHERE id = $2", [address, U.other.id]);
+    assert.equal((await del(partner, address)).status, 409, "a working staff account keeps its address");
+    await q("UPDATE users SET email = '' WHERE id = $1", [U.other.id]);
+    assert.equal((await del(partner, address)).status, 200);
+    assert.deepEqual((await partner.get("/mailboxes")).body.rows, [`info@${D}`]);
   } finally { setCpanel(null); }
 });
 
