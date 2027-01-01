@@ -52,7 +52,7 @@ export function Requests() {
   }
   return (
     <>
-      <Head title="Leave and loans" />
+      <Head title="Requests" />
       {sent && <p className="msg success" role="status">{sent}</p>}
       <Loaded state={state}>{d => (
         <>
