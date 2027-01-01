@@ -64,6 +64,8 @@ export function abilities(role) {
 export const REQUEST_KINDS = [["annual", "Annual leave"], ["sick", "Sick leave"], ["study", "School or study leave"], ["maternity", "Maternity or paternity leave"],
   ["compassionate", "Compassionate leave"], ["leave", "Other leave"], ["loan", "Loan"], ["advance", "Salary advance"], ["other", "Other request"]];
 export const LEAVE_KINDS = ["annual", "sick", "study", "maternity", "compassionate", "leave"];
+/** The parental leave is named for the person asking, if they have said in My settings. */
+export const requestLabel = (kind, gender) => (kind === "maternity" && { female: "Maternity leave", male: "Paternity leave" }[gender]) || label(REQUEST_KINDS, kind);
 export const MONEY_KINDS = ["loan", "advance"];
 export const REQUEST_STATUS = [["waiting", "Waiting"], ["approved", "Approved"], ["declined", "Declined"], ["cancelled", "Cancelled"]];
 export const REPORT_PERIODS = [["week", "Weekly"], ["month", "Monthly"]];
@@ -81,6 +83,8 @@ export const DOC_KINDS = [["letter", "Letter / document"], ["sheet", "Spreadshee
 export const PREFS = {
   language: [["en", "English"], ["ny", "Chichewa"], ["lom", "Lomwe"], ["yao", "Yao"], ["tum", "Tumbuka"], ["seh", "Sena"]],
   theme: [["light", "Light"], ["dark", "Dark"], ["auto", "Same as my device"]],
+  accent: [["navy", "Navy (firm colour)"], ["green", "Green"], ["maroon", "Maroon"], ["purple", "Purple"], ["teal", "Teal"]],
+  gender: [["none", "Not said"], ["female", "Woman"], ["male", "Man"]],
   text: [["normal", "Normal"], ["large", "Large"], ["larger", "Larger"]],
   rows: [["normal", "Normal"], ["compact", "Close together, to fit more"]],
   start: [["/", "Dashboard"], ["/cases", "Cases"], ["/clients", "Clients"], ["/calendar", "Calendar"], ["/appointments", "Appointments"], ["/invoices", "Invoices"], ["/documents", "Documents"]],

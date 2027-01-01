@@ -137,15 +137,15 @@ const MySettingsPage = () => <MySettings pages={pagesOf(useSession().user.role)}
 
 /** Puts the person's own look on the whole page. Signed out, and on paper, it is always the usual one. */
 function useLook(prefs) {
-  const { theme = "light", text = "normal", rows = "normal" } = prefs || {};
+  const { theme = "light", accent = "navy", text = "normal", rows = "normal" } = prefs || {};
   useEffect(() => {
     const root = document.documentElement, device = matchMedia("(prefers-color-scheme: dark)");
     const show = () => { root.dataset.theme = theme === "dark" || (theme === "auto" && device.matches) ? "dark" : "light"; };
     show();
-    Object.assign(root.dataset, { text, rows });
+    Object.assign(root.dataset, { accent, text, rows });
     device.addEventListener("change", show);
     return () => device.removeEventListener("change", show);
-  }, [theme, text, rows]);
+  }, [theme, accent, text, rows]);
 }
 
 function Shell() {

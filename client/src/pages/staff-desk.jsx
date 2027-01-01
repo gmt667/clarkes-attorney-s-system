@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { post } from "../api.js";
 import { Fields, Head, Loaded, Tag, fmt, lines, mwk, opts, useForm, useLoad, useUser } from "../ui.jsx";
-import { REQUEST_KINDS, LEAVE_KINDS, MONEY_KINDS, REPORT_PERIODS } from "../../../shared/choices.js";
+import { REQUEST_KINDS, LEAVE_KINDS, MONEY_KINDS, REPORT_PERIODS, requestLabel } from "../../../shared/choices.js";
 
 const STATE = { waiting: "issued", approved: "open", declined: "overdue", cancelled: "closed" };
 const day = d => fmt(d, "j M Y");
@@ -36,6 +36,7 @@ const Request = ({ x, who, children }) => (
 );
 
 export function Requests() {
+  const u = useUser();
   const state = useLoad("/requests");
   const empty = { kind: "annual", start_date: "", end_date: "", amount: "", months: "", reason: "" };
   const form = useForm(empty);
@@ -66,8 +67,9 @@ export function Requests() {
       )}</Loaded>
       <form className="card narrow-form" onSubmit={submit} noValidate>
         <h2>New request</h2>
+        <p><b>Name:</b> {u.name} <span className="dim">({u.role_label})</span></p>
         <Fields values={form.values} set={form.set} errors={form.errors} spec={[
-          { name: "kind", label: "What do you need?", type: "select", options: opts(REQUEST_KINDS), required: true, noBlank: true },
+          { name: "kind", label: "Purpose", type: "select", options: REQUEST_KINDS.map(([v]) => [v, requestLabel(v, u.prefs.gender)]), required: true, noBlank: true },
           leave && { name: "start_date", label: "First day", type: "date", required: true },
           leave && { name: "end_date", label: "Last day", type: "date", required: true },
           money && { name: "amount", label: "Amount (MWK)", type: "number", required: true },
@@ -110,7 +112,7 @@ export function Reports() {
   const today = state.data?.today || "";
   const submit = e => form.submit(e, async v => {
     await post("/reports", { ...v, date: v.date || today });
-    form.setValues(empty); setSent(u.can.decidesRequests ? "Sent." : "Sent to the partners and the administrator."); state.reload();
+    form.setValues(empty); setSent(u.can.decidesRequests ? "Sent." : "Sent to the administrator. Partners can read it too."); state.reload();
   });
   return (
     <>

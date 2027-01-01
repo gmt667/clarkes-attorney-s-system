@@ -196,3 +196,13 @@ main .link{color:var(--brand)}
 .greeting{display:flex;flex-direction:column;gap:2px;margin:0 0 16px}.greeting strong{font-size:1.35rem}
 
 .plain li > span > .tag { display: inline-block; margin-left: 8px; }
+
+/* A person's own colour: buttons, links and the side menu. */
+:root[data-accent=green]{--brand:#1f5b41;--brand-dark:#143c2b;--hover:#143c2b}
+:root[data-accent=green][data-theme=dark]{--brand:#93d5b4;--hover:#93d5b4}
+:root[data-accent=maroon]{--brand:#7a2436;--brand-dark:#511622;--hover:#511622}
+:root[data-accent=maroon][data-theme=dark]{--brand:#f0a9b8;--hover:#f0a9b8}
+:root[data-accent=purple]{--brand:#4d347d;--brand-dark:#332254;--hover:#332254}
+:root[data-accent=purple][data-theme=dark]{--brand:#c4aef2;--hover:#c4aef2}
+:root[data-accent=teal]{--brand:#0f5b66;--brand-dark:#093c44;--hover:#093c44}
+:root[data-accent=teal][data-theme=dark]{--brand:#8ad6e0;--hover:#8ad6e0}

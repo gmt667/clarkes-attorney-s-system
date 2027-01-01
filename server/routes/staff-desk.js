@@ -4,19 +4,26 @@ import express from "express";
 import { all, one, q, log } from "../db.js";
 import { Form, HttpError, notFound, denied, toId, REQUIRED } from "../check.js";
 import { tell } from "../notices.js";
-import { label, REQUEST_KINDS, LEAVE_KINDS, MONEY_KINDS, REQUEST_STATUS, REPORT_PERIODS } from "../../shared/choices.js";
+import { label, REQUEST_KINDS, LEAVE_KINDS, MONEY_KINDS, REQUEST_STATUS, REPORT_PERIODS, requestLabel } from "../../shared/choices.js";
 import { addDays, localDate } from "../../shared/time.js";
 
 const r = express.Router();
 export default r;
 
-const REQUESTS = "SELECT s.*, uname(u) AS name, uname(d) AS decided_name FROM staff_requests s JOIN users u ON u.id = s.user_id LEFT JOIN users d ON d.id = s.decided_by";
+const REQUESTS = "SELECT s.*, u.prefs->>'gender' AS gender, uname(u) AS name, uname(d) AS decided_name FROM staff_requests s JOIN users u ON u.id = s.user_id LEFT JOIN users d ON d.id = s.decided_by";
 const REPORTS = "SELECT s.*, uname(u) AS name, uname(d) AS reviewed_name FROM staff_reports s JOIN users u ON u.id = s.user_id LEFT JOIN users d ON d.id = s.reviewed_by";
-const requestOut = s => ({ ...s, kind_label: label(REQUEST_KINDS, s.kind), status_label: label(REQUEST_STATUS, s.status) });
+const requestOut = ({ gender, ...s }) => ({ ...s, kind_label: requestLabel(s.kind, gender), status_label: label(REQUEST_STATUS, s.status) });
 const reportOut = s => ({ ...s, period_label: label(REPORT_PERIODS, s.period) });
 
 /** Partners and administrators other than this person. */
 const deciders = async me => (await all("SELECT id FROM users WHERE is_active AND role IN ('partner', 'admin') AND id <> $1", [me])).map(p => p.id);
+/** Reports go to the administrators. Partners can read them too; they are told only when there is no other administrator. */
+async function readers(me) {
+  const admins = (await all("SELECT id FROM users WHERE is_active AND role = 'admin' AND id <> $1", [me])).map(p => p.id);
+  return admins.length ? admins : deciders(me);
+}
+/** Once one person has answered, the others no longer have it waiting in their bell. */
+const settled = (key, from) => q("UPDATE notices SET read_at = now() WHERE key = $1 AND user_id <> $2 AND read_at IS NULL", [key, from]);
 /** Someone else's row, for a partner or administrator to answer. */
 async function toAnswer(req, sql) {
   if (!req.user.can.decidesRequests) throw denied();
@@ -66,6 +73,7 @@ r.post("/requests/:id/decide", async (req, res) => {
     [row.id, d.status, d.answer, req.user.id]);
   if (!rowCount) throw new HttpError(409, "This request has already been answered or cancelled.");
   await log(req.user.id, `${label(REQUEST_STATUS, d.status)} a staff request from ${row.name}`);
+  await settled(`request:${row.id}`, row.user_id);
   await tell([row.user_id], { key: `request:${row.id}:answer`, title: `Your request was ${d.status}`, url: "/requests" });
   res.json({ ok: true });
 });
@@ -96,7 +104,7 @@ r.post("/reports", async (req, res) => {
     ON CONFLICT (user_id, period, start_date) DO UPDATE SET done = $4, problems = $5, plans = $6, updated_at = now() WHERE staff_reports.reviewed_at IS NULL
     RETURNING id`, [req.user.id, period, start, d.done, d.problems, d.plans]);
   if (!row) throw new HttpError(409, "That report has already been answered, so it cannot be changed.");
-  await tell(await deciders(req.user.id), { key: `report:${row.id}`, title: `${label(REPORT_PERIODS, period)} report from ${req.user.name}`, url: "/reports" });
+  await tell(await readers(req.user.id), { key: `report:${row.id}`, title: `${label(REPORT_PERIODS, period)} report from ${req.user.name}`, url: "/reports" });
   res.status(201).json({ id: row.id });
 });
 
@@ -105,7 +113,9 @@ r.post("/reports/:id/reply", async (req, res) => {
   const f = new Form(req.body);
   f.str("reply", { max: 2000 });
   const d = f.done();
-  await q("UPDATE staff_reports SET reply = $2, reviewed_by = $3, reviewed_at = now() WHERE id = $1", [row.id, d.reply, req.user.id]);
+  const { rowCount } = await q("UPDATE staff_reports SET reply = $2, reviewed_by = $3, reviewed_at = now() WHERE id = $1 AND reviewed_at IS NULL", [row.id, d.reply, req.user.id]);
+  if (!rowCount) throw new HttpError(409, "This report has already been answered.");
+  await settled(`report:${row.id}`, row.user_id);
   await tell([row.user_id], { key: `report:${row.id}:read`, title: "Your report has been read", url: "/reports" });
   res.json({ ok: true });
 });

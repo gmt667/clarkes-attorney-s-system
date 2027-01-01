@@ -26,7 +26,9 @@ function Screen({ pages }) {
     <form className="card" onSubmit={submit} noValidate><h2>Look and work</h2>
       <Fields values={v} set={set} errors={form.errors} spec={[
         { name: "language", label: "Language of the menu", type: "select", options: opts(PREFS.language), required: true, noBlank: true, help: "Words not yet translated stay in English." },
-        { name: "theme", label: "Colours", type: "select", options: opts(PREFS.theme), required: true, noBlank: true },
+        { name: "theme", label: "Light or dark", type: "select", options: opts(PREFS.theme), required: true, noBlank: true },
+        { name: "accent", label: "Colour", type: "select", options: opts(PREFS.accent), required: true, noBlank: true },
+        { name: "gender", label: "I am a", type: "select", options: opts(PREFS.gender), required: true, noBlank: true, help: "Used to name your maternity or paternity leave." },
         { name: "text", label: "Size of words", type: "select", options: opts(PREFS.text), required: true, noBlank: true },
         { name: "rows", label: "Rows in lists", type: "select", options: opts(PREFS.rows), required: true, noBlank: true },
         start.length > 1 && { name: "start", label: "First page after signing in", type: "select", options: opts(start), required: true, noBlank: true },

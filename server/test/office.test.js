@@ -169,7 +169,7 @@ test("each page says who used it before, only to people who may open it", async 
 });
 
 test("everyone has their own settings, and changes only their own", async () => {
-  const PREF = { language: "tum", theme: "dark", text: "large", rows: "compact", start: "/calendar", quiet: true, quiet_from: "19:30", quiet_to: "06:00" };
+  const PREF = { language: "tum", theme: "dark", accent: "teal", gender: "female", text: "large", rows: "compact", start: "/calendar", quiet: true, quiet_from: "19:30", quiet_to: "06:00" };
   await q("INSERT INTO users (username, first_name, role, email, password) SELECT 'int', 'int', 'intern', 'int@example.com', password FROM users WHERE username = 'pat'");
   U.intern = await one("SELECT * FROM users WHERE username = 'int'");
   for (const who of ["partner", "lawyer", "secretary", "accounts", "intern"]) {
@@ -1163,7 +1163,10 @@ test("weekly and monthly reports go to partners and administrators", async () =>
   assert.equal((await other.get("/reports")).body.team, undefined);
   assert.equal((await other.post(`/reports/${id}/reply`, {})).status, 403);
   assert.equal((await pat.get("/reports")).body.team.length, 2);
+  const told = (await all("SELECT user_id FROM notices WHERE key = $1", [`report:${id}`])).map(n => n.user_id);
+  assert.deepEqual(told, [U.secretary.id], "the administrator is told; partners can read it");
   assert.equal((await pat.post(`/reports/${id}/reply`, { reply: "Good" })).status, 200);
+  assert.equal((await (await as("secretary")).post(`/reports/${id}/reply`, { reply: "Again" })).status, 409, "one answer only");
   assert.equal((await law.post("/reports", send)).status, 409);
 });
 
@@ -1173,4 +1176,12 @@ test("an old Accounts sign-in is suspended, not made an administrator with acces
   await migrate({ url: testUrl, quiet: true });
   assert.deepEqual(await one("SELECT role, is_active FROM users WHERE username = 'acc'"), { role: "admin", is_active: false });
   assert.equal((await one("SELECT COUNT(*) AS n FROM users WHERE is_active")).n, 4);
+});
+
+test("colour and gender are each person's own, and name the parental leave", async () => {
+  const law = await as("lawyer"), pat = await as("partner");
+  assert.equal((await law.put("/my-settings", { accent: "pink" })).status, 400);
+  assert.equal((await law.put("/my-settings", { gender: "male", accent: "green" })).status, 200);
+  await law.post("/requests", { kind: "maternity", start_date: "2030-01-01", end_date: "2030-01-05" });
+  assert.equal((await pat.get("/requests")).body.waiting[0].kind_label, "Paternity leave");
 });

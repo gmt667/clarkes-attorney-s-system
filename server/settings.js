@@ -17,7 +17,7 @@ r.get("/my-settings", async (req, res) => {
 
 r.put("/my-settings", async (req, res) => {
   const f = new Form(req.body);
-  for (const k in PREFS) f.choice(k, PREFS[k]);
+  for (const k in PREFS) f.choice(k, PREFS[k], { def: PREFS[k][0][0] });
   const d = f.done();
   const quiet = req.body.quiet === true, wanted = { ...d, quiet, quiet_from: String(req.body.quiet_from || ""), quiet_to: String(req.body.quiet_to || "") };
   const prefs = prefsOf(wanted);
