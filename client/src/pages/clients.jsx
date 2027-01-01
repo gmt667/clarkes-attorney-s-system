@@ -1,6 +1,6 @@
 import { Link, useParams, useSearchParams } from "react-router";
 import { post, put } from "../api.js";
-import { Fields, Head, InvoicesTable, Loaded, MattersTable, Pages, lines, opts, useForm, useGo, useLoad, useUser } from "../ui.jsx";
+import { DeleteForGood, Fields, Head, InvoicesTable, Loaded, MattersTable, Pages, lines, opts, useForm, useGo, useLoad, useUser } from "../ui.jsx";
 import { CLIENT_KINDS } from "../../../shared/choices.js";
 
 export function ClientList() {
@@ -25,6 +25,7 @@ export function ClientDetail() {
   const { id } = useParams();
   const u = useUser();
   const state = useLoad(`/clients/${id}`);
+  const go = useGo();
   return (
     <Loaded state={state}>{({ client: c, matters, invoices }) => (
       <>
@@ -43,6 +44,8 @@ export function ClientDetail() {
         </dl>{c.notes && <p>{lines(c.notes)}</p>}</section>
         <section className="card"><h2>Cases</h2>{matters.length ? <MattersTable rows={matters} /> : <p className="dim">No cases yet.</p>}</section>
         {u.can.seesInvoices && <section className="card"><h2>Invoices</h2>{invoices.length ? <InvoicesTable rows={invoices} /> : <p className="dim">No invoices yet.</p>}</section>}
+        {u.can.deletesRecords && <DeleteForGood key={c.id} url={`/clients/${c.id}/delete`} what="client" type={c.name}
+          warning={`This deletes ${c.name}. A client with cases cannot be deleted until the cases are.`} done={() => go("/clients", "Client deleted.")} />}
       </>
     )}</Loaded>
   );

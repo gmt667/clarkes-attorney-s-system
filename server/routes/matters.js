@@ -1,7 +1,9 @@
 import express from "express";
+import fs from "node:fs";
+import path from "node:path";
 import { config } from "../config.js";
 import { all, one, q, tx, params, like, paged, log, nextNumber } from "../db.js";
-import { Form, Invalid, notFound, toId, REQUIRED } from "../check.js";
+import { Form, HttpError, Invalid, notFound, toId, REQUIRED } from "../check.js";
 import { allow, matterVis, eventVis, invoiceVis, MATTER_ROW, INVOICE_ROW, EVENT_ROW, matterOut, eventOut, invoiceOut,
   lawyerOptions, teamOptions, clientOptions } from "../access.js";
 import { AREAS, MATTER_STATUS, values, isLawyer } from "../../shared/choices.js";
@@ -127,4 +129,21 @@ r.post("/:id/notes", allow("seesCaseWork"), async (req, res) => {
   await q("INSERT INTO notes (matter_id, text, author_id) VALUES ($1, $2, $3)", [m.id, text.replace(/\r\n/g, "\n"), req.user.id]);
   await log(req.user.id, `Added note to ${m.number}`);
   res.status(201).json({ ok: true });
+});
+
+/** Removes a case and everything filed under it. One with invoices that went out, or money paid, is a financial record and stays. */
+r.post("/:id/delete", allow("deletesRecords"), async (req, res) => {
+  const m = await getMatter(req.user, req.params.id);
+  if (String(req.body.typed || "").trim().toLowerCase() !== m.number.toLowerCase()) throw new Invalid({ typed: `Type ${m.number} to confirm.` });
+  const files = await tx(async () => {
+    const kept = await one(`SELECT 1 FROM invoices i WHERE i.matter_id = $1 AND (i.status <> 'draft' OR EXISTS (SELECT 1 FROM payments p WHERE p.invoice_id = i.id))`, [m.id]);
+    if (kept) throw new HttpError(409, "This case has invoices or payments, which the firm must keep. Close the case instead.");
+    const docs = await all("SELECT file_path FROM documents WHERE matter_id = $1", [m.id]);
+    for (const table of ["invoices", "documents", "notes", "events", "matter_team"]) await q(`DELETE FROM ${table} WHERE matter_id = $1`, [m.id]);
+    await q("DELETE FROM matters WHERE id = $1", [m.id]);
+    await log(req.user.id, `Deleted case ${m.number} ${m.title}`);
+    return docs.map(d => d.file_path).filter(Boolean);
+  });
+  for (const file of files) fs.rm(path.join(config.DOCS_DIR, file), { force: true }, () => {});
+  res.json({ ok: true });
 });

@@ -1,6 +1,6 @@
 import express from "express";
-import { all, one, q, params, like, paged, log } from "../db.js";
-import { Form, notFound, toId } from "../check.js";
+import { all, one, q, tx, params, like, paged, log } from "../db.js";
+import { Form, HttpError, Invalid, notFound, toId } from "../check.js";
 import { allow, clientVis, matterVis, invoiceVis, MATTER_ROW, INVOICE_ROW, matterOut, invoiceOut } from "../access.js";
 import { CLIENT_KINDS, label } from "../../shared/choices.js";
 
@@ -66,4 +66,17 @@ r.put("/:id", allow("managesClients"), async (req, res) => {
   await q(`UPDATE clients SET ${FIELDS.map((f, i) => `${f} = $${i + 1}`).join(", ")} WHERE id = $${FIELDS.length + 1}`, [...FIELDS.map(f => d[f]), c.id]);
   await log(req.user.id, `Edited client ${d.name}`);
   res.json({ id: c.id });
+});
+
+/** A client can go once they have no cases. Their past appointments stay, no longer linked to them. */
+r.post("/:id/delete", allow("deletesRecords"), async (req, res) => {
+  const c = await getClient(req.user, req.params.id);
+  if (String(req.body.typed || "").trim().toLowerCase() !== c.name.trim().toLowerCase()) throw new Invalid({ typed: "Type the client's full name to confirm." });
+  await tx(async () => {
+    if (await one("SELECT 1 FROM matters WHERE client_id = $1", [c.id])) throw new HttpError(409, "This client still has cases. Delete the cases first.");
+    await q("UPDATE appointments SET client_id = NULL WHERE client_id = $1", [c.id]);
+    await q("DELETE FROM clients WHERE id = $1", [c.id]);
+    await log(req.user.id, `Deleted client ${c.name}`);
+  });
+  res.json({ ok: true });
 });

@@ -60,6 +60,7 @@ export function abilities(role) {
     postsToWebsite: ["admin", "it"].includes(role), // website pictures and posters
     decidesRequests: ["partner", "admin"].includes(role), // answers leave and loan requests, and reads staff reports
     createsMailboxes: ["partner", "it"].includes(role), // new company email addresses
+    deletesRecords: full, // removes a client or a case for good
   };
 }
 

@@ -1,6 +1,6 @@
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { post, put } from "../api.js";
-import { Agenda, Fields, Head, InvoicesTable, Loaded, MattersTable, Pages, Tag, fmt, lines, opts, useForm, useGo, useLoad, useUser } from "../ui.jsx";
+import { Agenda, DeleteForGood, Fields, Head, InvoicesTable, Loaded, MattersTable, Pages, Tag, fmt, lines, opts, useForm, useGo, useLoad, useUser } from "../ui.jsx";
 import { AREAS, MATTER_STATUS, isLawyer } from "../../../shared/choices.js";
 
 export function MatterList() {
@@ -38,6 +38,7 @@ export function MatterDetail() {
   const { id } = useParams();
   const u = useUser();
   const state = useLoad(`/matters/${id}`);
+  const go = useGo();
   return (
     <Loaded state={state}>{d => {
       const m = d.matter;
@@ -69,6 +70,8 @@ export function MatterDetail() {
             <div><Notes matter={m} notes={d.notes} reload={state.reload} /></div>
           </div>}
           {u.can.seesInvoices && <section className="card"><h2>Invoices</h2>{d.invoices.length ? <InvoicesTable rows={d.invoices} /> : <p className="dim">No invoices yet.</p>}</section>}
+          {u.can.deletesRecords && <DeleteForGood key={m.id} url={`/matters/${m.id}/delete`} what="case" type={m.number}
+            warning={`This deletes case ${m.number} with its documents, notes, dates and draft invoices.`} done={() => go("/cases", "Case deleted.")} />}
         </>
       );
     }}</Loaded>

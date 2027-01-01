@@ -1252,6 +1252,26 @@ test("colour and gender are each person's own, and name the parental leave", asy
   assert.equal((await pat.get("/requests")).body.waiting[0].kind_label, "Paternity leave");
 });
 
+test("only partners, administrators and IT delete clients and cases, and money records stay", async () => {
+  const law = await as("lawyer"), pat = await as("partner"), adm = await as("secretary");
+  const client = (await adm.post("/clients", { name: "Delete Me Ltd", kind: "org" })).body.id;
+  const matter = await one("INSERT INTO matters (number, title, client_id, lead_id) VALUES ('CA/DEL/1', 'Short case', $1, $2) RETURNING id, number", [client, U.lawyer.id]);
+  await q("INSERT INTO notes (matter_id, text, author_id) VALUES ($1, 'n', $2)", [matter.id, U.lawyer.id]);
+  await q("INSERT INTO events (matter_id, title, start, assigned_to) VALUES ($1, 'e', now(), $2)", [matter.id, U.lawyer.id]);
+  const inv = (await one("INSERT INTO invoices (number, matter_id, due, status, created_by) VALUES ('DEL-1', $1, now(), 'issued', $2) RETURNING id", [matter.id, U.partner.id])).id;
+  const del = (who, url, typed) => who.post(`${url}/delete`, { typed });
+  assert.equal((await del(law, `/matters/${matter.id}`, matter.number)).status, 403);
+  assert.equal((await del(law, `/clients/${client}`, "Delete Me Ltd")).status, 403);
+  assert.equal((await del(pat, `/clients/${client}`, "Delete Me Ltd")).status, 409, "cases go first");
+  assert.equal((await del(pat, `/matters/${matter.id}`, "wrong")).status, 400);
+  assert.equal((await del(pat, `/matters/${matter.id}`, matter.number)).status, 409, "a sent invoice is kept");
+  await q("UPDATE invoices SET status = 'draft' WHERE id = $1", [inv]);
+  assert.equal((await del(adm, `/matters/${matter.id}`, matter.number)).status, 200);
+  assert.equal(await one("SELECT 1 FROM notes WHERE matter_id = $1", [matter.id]) ?? null, null);
+  assert.equal((await del(adm, `/clients/${client}`, "delete me ltd")).status, 200);
+  assert.equal((await pat.get(`/clients/${client}`)).status, 404);
+});
+
 test("each person adds only their own photo, and only staff see it", async () => {
   const law = await as("lawyer"), other = await as("other");
   assert.equal((await law.put("/my-settings/photo", { image: "data:image/jpeg;base64," + Buffer.from("<script>").toString("base64") })).status, 400);

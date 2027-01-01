@@ -1,7 +1,7 @@
 // Building blocks shared by the pages.
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
-import { api, ApiError } from "./api.js";
+import { api, ApiError, post } from "./api.js";
 import { fmt, mwk, trimNum } from "../../shared/time.js";
 
 export const Session = createContext(null);
@@ -268,5 +268,22 @@ export function Share({ subject, text, email = "", phone = "", title = "Send", f
       <p className="dim">{[email && `Email goes to ${email}.`, num ? `WhatsApp and SMS go to +${num}.` : "No phone number on file: choose the person in WhatsApp or SMS."].filter(Boolean).join(" ")}
         {" "}Each button opens the app with the message written; check it and press send there.{note && <> {note}</>}</p>
     </section>
+  );
+}
+
+/** A Delete button that asks for the name or number to be typed before anything goes. */
+export function DeleteForGood({ url, what, type, warning, done }) {
+  const [open, setOpen] = useState(false);
+  const form = useForm({ typed: "" });
+  if (!open) return <div className="acts"><button type="button" className="btn quiet danger" onClick={() => setOpen(true)}>Delete this {what}</button></div>;
+  return (
+    <form className="card" noValidate onSubmit={e => form.submit(e, async v => { await post(url, v); done(); })}>
+      <p className="msg error">{warning} It cannot be undone.</p>
+      <Fields values={form.values} set={form.set} errors={form.errors} spec={[{ name: "typed", label: `Type ${type} to confirm`, required: true, wide: true, autoComplete: "off" }]} />
+      <div className="acts">
+        <button className="btn quiet danger" disabled={form.busy}>{form.busy ? "Deleting…" : "Delete for good"}</button>
+        <button type="button" className="btn quiet" onClick={() => setOpen(false)}>Keep it</button>
+      </div>
+    </form>
   );
 }
