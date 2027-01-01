@@ -349,3 +349,9 @@ CREATE TABLE IF NOT EXISTS staff_reports (
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (user_id, period, start_date)
 );
+
+-- Each person's profile photo, a small JPEG. Seen only by signed-in staff.
+CREATE TABLE IF NOT EXISTS user_photos (
+  user_id int PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+  image bytea NOT NULL
+);

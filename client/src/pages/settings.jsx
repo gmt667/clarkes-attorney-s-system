@@ -1,7 +1,8 @@
 // My settings: for every role. How the system looks and sounds for this person, and their own account.
 import { useState } from "react";
 import { Link } from "react-router";
-import { post, put } from "../api.js";
+import { del, post, put } from "../api.js";
+import { Face, squarePhoto } from "../face.jsx";
 import { Fields, Head, Loaded, fmt, opts, useForm, useLoad, useSession } from "../ui.jsx";
 import { InstallLink } from "../install.jsx";
 import { TONE_NAMES, canPopUp, getTone, setTone } from "../notices.jsx";
@@ -11,7 +12,38 @@ import { PREFS } from "../../../shared/choices.js";
 export function MySettings({ pages }) {
   const state = useLoad("/my-settings");
   return <><Head title="My settings" sub="These change only your own account and screen." />
-    <div className="cols even"><div><Screen pages={pages} /><Device /></div><Loaded state={state}>{d => <div><Account d={d} reload={state.reload} /></div>}</Loaded></div></>;
+    <div className="cols even"><div><Photo /><Screen pages={pages} /><Device /></div><Loaded state={state}>{d => <div><Account d={d} reload={state.reload} /></div>}</Loaded></div></>;
+}
+
+function Photo() {
+  const { user } = useSession();
+  const [version, setVersion] = useState(""), [note, setNote] = useState(""), [error, setError] = useState("");
+  async function change(work, done) {
+    setNote(""); setError("");
+    try { await work(); setVersion(String(Date.now())); setNote(done); }
+    catch (e) { setError(e.errors?.photo || e.message); }
+  }
+  function choose(e) {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    change(async () => {
+      let image;
+      try { image = await squarePhoto(file); }
+      catch { throw new Error("This picture could not be opened. Choose a JPG, PNG or WebP picture."); }
+      await put("/my-settings/photo", { image });
+    }, "Your photo is saved.");
+  }
+  return (
+    <section className="card"><h2>My photo</h2>
+      <div className="photo-row"><Face id={user.id} name={user.name} size={96} version={version} />
+        <div className="field"><label htmlFor="f-photo">Choose a photo of your face</label><input id="f-photo" type="file" accept="image/*" onChange={choose} />
+          <small>Staff see it beside your name. It is not put on the website.</small></div></div>
+      {error && <p className="msg error after" role="alert">{error}</p>}
+      {note && <p className="msg success after" role="status">{note}</p>}
+      <p><button className="link" type="button" onClick={() => change(() => del("/my-settings/photo"), "Your photo is removed.")}>Remove my photo</button></p>
+    </section>
+  );
 }
 
 function Screen({ pages }) {

@@ -206,3 +206,9 @@ main .link{color:var(--brand)}
 :root[data-accent=purple][data-theme=dark]{--brand:#c4aef2;--hover:#c4aef2}
 :root[data-accent=teal]{--brand:#0f5b66;--brand-dark:#093c44;--hover:#093c44}
 :root[data-accent=teal][data-theme=dark]{--brand:#8ad6e0;--hover:#8ad6e0}
+
+/* Profile photos */
+.face{display:inline-flex;align-items:center;justify-content:center;flex:none;border-radius:50%;object-fit:cover;background:var(--blue-bg);color:var(--brand);font-weight:700;line-height:1}
+.plain li > span.who,.who{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.who .tag{margin-left:0}
+.me span.face{color:var(--brand)}.me .face{margin-bottom:6px}
+.photo-row{display:flex;flex-wrap:wrap;gap:18px;align-items:center;margin-bottom:12px}.photo-row .field{flex:1 1 220px}

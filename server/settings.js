@@ -2,7 +2,7 @@
 import express from "express";
 import bcrypt from "bcryptjs";
 import { one, q, log } from "./db.js";
-import { Form, Invalid, REQUIRED } from "./check.js";
+import { Form, Invalid, REQUIRED, notFound, toId } from "./check.js";
 import { PREFS, prefsOf } from "../shared/choices.js";
 import { canEmail, sendEmail } from "./notify.js";
 
@@ -24,6 +24,23 @@ r.put("/my-settings", async (req, res) => {
   if (quiet) for (const k of ["quiet_from", "quiet_to"]) if (prefs[k] !== wanted[k]) throw new Invalid({ [k]: "Enter a time, for example 20:00." });
   await q("UPDATE users SET prefs = $1 WHERE id = $2", [prefs, req.user.id]);
   res.json({ prefs });
+});
+
+/** The person's own face, shown to colleagues beside their name. The page makes it a small square JPEG first. */
+r.put("/my-settings/photo", async (req, res) => {
+  const image = Buffer.from(String(req.body.image || "").replace(/^data:image\/jpeg;base64,/, ""), "base64");
+  if (image.length < 4 || image.length > 200000 || image[0] !== 0xff || image[1] !== 0xd8 || image[2] !== 0xff) throw new Invalid({ photo: "Choose a photo." });
+  await q("INSERT INTO user_photos (user_id, image) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET image = $2", [req.user.id, image]);
+  res.json({ ok: true });
+});
+r.delete("/my-settings/photo", async (req, res) => {
+  await q("DELETE FROM user_photos WHERE user_id = $1", [req.user.id]);
+  res.json({ ok: true });
+});
+r.get("/photos/:id", async (req, res) => {
+  const row = toId(req.params.id) && (await one("SELECT image FROM user_photos WHERE user_id = $1", [toId(req.params.id)]));
+  if (!row) throw notFound();
+  res.type("jpeg").send(row.image);
 });
 
 /** Password reset codes go to this number, so changing it needs the password. */

@@ -3,6 +3,7 @@ import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigat
 import { api, post } from "./api.js";
 import { Session, Denied, Flash, NotFound, useSession } from "./ui.jsx";
 import { Bell } from "./notices.jsx";
+import { Face } from "./face.jsx";
 import { UsedBefore } from "./visits.jsx";
 import { InstallLink, InstallOffer } from "./install.jsx";
 import { Login, Password, Forgot, Reset, TwoFactor } from "./pages/auth.jsx";
@@ -178,7 +179,7 @@ function Shell() {
                 </div>
               ))}
             </nav>
-            <div className="me"><strong>{user.name}</strong><span>{user.role_label}</span>
+            <div className="me"><Face id={user.id} name={user.name} size={48} /><strong>{user.name}</strong><span>{user.role_label}</span>
               {user.must_change_password ? <Link to="/password">Change password</Link> : <>
                 <Link to="/my-settings">{t("My settings")}</Link>
                 <Link to="/two-factor">Two-factor sign-in: {user.two_factor ? "on" : "off"}</Link></>}

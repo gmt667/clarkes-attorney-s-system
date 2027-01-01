@@ -1185,3 +1185,17 @@ test("colour and gender are each person's own, and name the parental leave", asy
   await law.post("/requests", { kind: "maternity", start_date: "2030-01-01", end_date: "2030-01-05" });
   assert.equal((await pat.get("/requests")).body.waiting[0].kind_label, "Paternity leave");
 });
+
+test("each person adds only their own photo, and only staff see it", async () => {
+  const law = await as("lawyer"), other = await as("other");
+  assert.equal((await law.put("/my-settings/photo", { image: "data:image/jpeg;base64," + Buffer.from("<script>").toString("base64") })).status, 400);
+  const image = "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]).toString("base64");
+  assert.equal((await law.put("/my-settings/photo", { image, id: U.other.id })).status, 200);
+  const got = await other.get(`/photos/${U.lawyer.id}`);
+  assert.equal(got.status, 200);
+  assert.equal(got.headers["content-type"], "image/jpeg");
+  assert.equal((await other.get(`/photos/${U.other.id}`)).status, 404);
+  assert.equal((await anon().get(`/photos/${U.lawyer.id}`)).status, 401);
+  assert.equal((await law.raw("delete", "/my-settings/photo")).status, 200);
+  assert.equal((await other.get(`/photos/${U.lawyer.id}`)).status, 404);
+});

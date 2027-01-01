@@ -1,6 +1,7 @@
 // Leave, loan and other requests, and weekly and monthly reports.
 import { useState } from "react";
 import { post } from "../api.js";
+import { Face } from "../face.jsx";
 import { Fields, Head, Loaded, Tag, fmt, lines, mwk, opts, useForm, useLoad, useUser } from "../ui.jsx";
 import { REQUEST_KINDS, LEAVE_KINDS, MONEY_KINDS, REPORT_PERIODS, requestLabel } from "../../../shared/choices.js";
 
@@ -27,7 +28,7 @@ function Answer({ url, field, label, buttons, done }) {
 
 const Request = ({ x, who, children }) => (
   <li>
-    <span><b>{who ? `${x.name}: ` : ""}{x.kind_label}</b> <Tag cls={STATE[x.status]}>{x.status_label}</Tag></span>
+    <span className="who">{who && <Face id={x.user_id} name={x.name} />}<b>{who ? `${x.name}: ` : ""}{x.kind_label}</b> <Tag cls={STATE[x.status]}>{x.status_label}</Tag></span>
     <span className="dim">{[what(x), `sent ${day(x.created_at)}`].filter(Boolean).join(", ")}</span>
     {x.reason && <span>{lines(x.reason)}</span>}
     {x.decided_name && <span className="dim">{x.status_label} by {x.decided_name}{x.answer && `: ${x.answer}`}</span>}
@@ -67,7 +68,7 @@ export function Requests() {
       )}</Loaded>
       <form className="card narrow-form" onSubmit={submit} noValidate>
         <h2>New request</h2>
-        <p><b>Name:</b> {u.name} <span className="dim">({u.role_label})</span></p>
+        <p className="who"><Face id={u.id} name={u.name} size={56} /><span><b>Name:</b> {u.name} <span className="dim">({u.role_label})</span></span></p>
         <Fields values={form.values} set={form.set} errors={form.errors} spec={[
           { name: "kind", label: "Purpose", type: "select", options: REQUEST_KINDS.map(([v]) => [v, requestLabel(v, u.prefs.gender)]), required: true, noBlank: true },
           leave && { name: "start_date", label: "First day", type: "date", required: true },
@@ -93,7 +94,7 @@ export function Requests() {
 const covers = x => (x.period === "month" ? fmt(x.start_date, "F Y") : `Week of ${day(x.start_date)}`);
 const Report = ({ x, who, children }) => (
   <li>
-    <span><b>{who ? `${x.name}: ` : ""}{x.period_label} report</b> <Tag cls={x.reviewed_at ? "open" : "issued"}>{x.reviewed_at ? "Read" : "Sent"}</Tag></span>
+    <span className="who">{who && <Face id={x.user_id} name={x.name} />}<b>{who ? `${x.name}: ` : ""}{x.period_label} report</b> <Tag cls={x.reviewed_at ? "open" : "issued"}>{x.reviewed_at ? "Read" : "Sent"}</Tag></span>
     <span className="dim">{covers(x)}</span>
     <span><b>Work done</b><br />{lines(x.done)}</span>
     {x.problems && <span><b>Problems</b><br />{lines(x.problems)}</span>}
