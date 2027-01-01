@@ -334,11 +334,11 @@ CREATE TABLE IF NOT EXISTS staff_requests (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Weekly and monthly work reports. start_date is the Monday of the week, or the first of the month.
+-- Work reports. start_date is the first day of the period (the Monday of a week), or the day itself for the other kinds.
 CREATE TABLE IF NOT EXISTS staff_reports (
   id serial PRIMARY KEY,
   user_id int NOT NULL REFERENCES users,
-  period varchar(5) NOT NULL CHECK (period IN ('week', 'month')),
+  period varchar(10) NOT NULL,
   start_date date NOT NULL,
   done text NOT NULL,
   problems text NOT NULL DEFAULT '',
@@ -346,9 +346,14 @@ CREATE TABLE IF NOT EXISTS staff_reports (
   reply text NOT NULL DEFAULT '',
   reviewed_by int REFERENCES users,
   reviewed_at timestamptz,
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (user_id, period, start_date)
+  updated_at timestamptz NOT NULL DEFAULT now()
 );
+-- More kinds than weekly and monthly. Only a report for a period replaces an earlier one; there can be two incidents in a day.
+ALTER TABLE staff_reports DROP CONSTRAINT IF EXISTS staff_reports_period_check;
+ALTER TABLE staff_reports DROP CONSTRAINT IF EXISTS staff_reports_user_id_period_start_date_key;
+ALTER TABLE staff_reports ALTER COLUMN period TYPE varchar(10);
+CREATE UNIQUE INDEX IF NOT EXISTS staff_reports_one_per_period ON staff_reports (user_id, period, start_date)
+  WHERE period IN ('day', 'week', 'month', 'quarter', 'year');
 
 -- Each person's profile photo, a small JPEG. Seen only by signed-in staff.
 CREATE TABLE IF NOT EXISTS user_photos (

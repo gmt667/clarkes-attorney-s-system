@@ -1,10 +1,10 @@
-// What staff ask of the firm and report to it: leave, loans and other requests, and weekly and monthly reports.
+// What staff ask of the firm and report to it: leave, loans and other requests, and work reports.
 // Each person reads their own. Partners and administrators also read everyone's and answer them, but never their own.
 import express from "express";
 import { all, one, q, log } from "../db.js";
 import { Form, HttpError, notFound, denied, toId, REQUIRED } from "../check.js";
 import { tell } from "../notices.js";
-import { label, REQUEST_KINDS, LEAVE_KINDS, MONEY_KINDS, REQUEST_STATUS, REPORT_PERIODS, requestLabel } from "../../shared/choices.js";
+import { label, REQUEST_KINDS, LEAVE_KINDS, MONEY_KINDS, REQUEST_STATUS, REPORT_PERIODS, TIMED_REPORTS, requestLabel } from "../../shared/choices.js";
 import { addDays, localDate } from "../../shared/time.js";
 
 const r = express.Router();
@@ -90,7 +90,7 @@ r.get("/reports", async (req, res) => {
   res.json(out);
 });
 
-/** Sends a report. Sending the same week or month again replaces it, until someone has read and answered it. */
+/** Sends a report. Sending the same day, week, month, quarter or year again replaces it, until someone has read and answered it. */
 r.post("/reports", async (req, res) => {
   const f = new Form(req.body);
   const period = f.choice("period", REPORT_PERIODS), date = f.date("date");
@@ -99,10 +99,16 @@ r.post("/reports", async (req, res) => {
   f.str("problems", { max: 2000 });
   f.str("plans", { max: 2000 });
   const d = f.done();
-  const start = period === "month" ? `${date.slice(0, 7)}-01` : addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
+  const month = Number(date.slice(5, 7));
+  const start = period === "week" ? addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7))
+    : period === "month" ? `${date.slice(0, 7)}-01`
+    : period === "quarter" ? `${date.slice(0, 4)}-${String(month - ((month - 1) % 3)).padStart(2, "0")}-01`
+    : period === "year" ? `${date.slice(0, 4)}-01-01` : date;
+  const again = !TIMED_REPORTS.includes(period) ? "" :
+    `ON CONFLICT (user_id, period, start_date) WHERE period IN ('day', 'week', 'month', 'quarter', 'year')
+     DO UPDATE SET done = $4, problems = $5, plans = $6, updated_at = now() WHERE staff_reports.reviewed_at IS NULL`;
   const row = await one(`INSERT INTO staff_reports (user_id, period, start_date, done, problems, plans) VALUES ($1, $2, $3, $4, $5, $6)
-    ON CONFLICT (user_id, period, start_date) DO UPDATE SET done = $4, problems = $5, plans = $6, updated_at = now() WHERE staff_reports.reviewed_at IS NULL
-    RETURNING id`, [req.user.id, period, start, d.done, d.problems, d.plans]);
+    ${again} RETURNING id`, [req.user.id, period, start, d.done, d.problems, d.plans]);
   if (!row) throw new HttpError(409, "That report has already been answered, so it cannot be changed.");
   await tell(await readers(req.user.id), { key: `report:${row.id}`, title: `${label(REPORT_PERIODS, period)} report from ${req.user.name}`, url: "/reports" });
   res.status(201).json({ id: row.id });

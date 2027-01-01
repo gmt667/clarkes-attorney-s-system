@@ -1,9 +1,9 @@
-// Leave, loan and other requests, and weekly and monthly reports.
+// Leave, loan and other requests, and work reports.
 import { useState } from "react";
 import { post } from "../api.js";
 import { Face } from "../face.jsx";
 import { Fields, Head, Loaded, Tag, fmt, lines, mwk, opts, useForm, useLoad, useUser } from "../ui.jsx";
-import { REQUEST_KINDS, LEAVE_KINDS, MONEY_KINDS, REPORT_PERIODS, requestLabel } from "../../../shared/choices.js";
+import { REQUEST_KINDS, LEAVE_KINDS, MONEY_KINDS, REPORT_PERIODS, TIMED_REPORTS, requestLabel } from "../../../shared/choices.js";
 
 const STATE = { waiting: "issued", approved: "open", declined: "overdue", cancelled: "closed" };
 const day = d => fmt(d, "j M Y");
@@ -91,12 +91,17 @@ export function Requests() {
   );
 }
 
-const covers = x => (x.period === "month" ? fmt(x.start_date, "F Y") : `Week of ${day(x.start_date)}`);
+const covers = x => ({
+  week: () => `Week of ${day(x.start_date)}`,
+  month: () => fmt(x.start_date, "F Y"),
+  quarter: () => `Quarter ${Math.ceil(Number(x.start_date.slice(5, 7)) / 3)}, ${x.start_date.slice(0, 4)}`,
+  year: () => x.start_date.slice(0, 4),
+}[x.period]?.() || day(x.start_date));
 const Report = ({ x, who, children }) => (
   <li>
     <span className="who">{who && <Face id={x.user_id} name={x.name} />}<b>{who ? `${x.name}: ` : ""}{x.period_label} report</b> <Tag cls={x.reviewed_at ? "open" : "issued"}>{x.reviewed_at ? "Read" : "Sent"}</Tag></span>
     <span className="dim">{covers(x)}</span>
-    <span><b>Work done</b><br />{lines(x.done)}</span>
+    <span><b>{TIMED_REPORTS.includes(x.period) ? "Work done" : "Details"}</b><br />{lines(x.done)}</span>
     {x.problems && <span><b>Problems</b><br />{lines(x.problems)}</span>}
     {x.plans && <span><b>Next plans</b><br />{lines(x.plans)}</span>}
     {x.reviewed_name && <span className="dim">Read by {x.reviewed_name}{x.reply && `: ${x.reply}`}</span>}
@@ -122,9 +127,9 @@ export function Reports() {
       <form className="card narrow-form" onSubmit={submit} noValidate>
         <h2>Send a report</h2>
         <Fields values={{ ...form.values, date: form.values.date || today }} set={form.set} errors={form.errors} spec={[
-          { name: "period", label: "Report", type: "select", options: opts(REPORT_PERIODS), required: true, noBlank: true },
-          { name: "date", label: "Any day in that week or month", type: "date", required: true },
-          { name: "done", label: "Work done", type: "textarea", required: true },
+          { name: "period", label: "Kind of report", type: "select", options: opts(REPORT_PERIODS), required: true, noBlank: true },
+          { name: "date", label: ({ week: "Any day in that week", month: "Any day in that month", quarter: "Any day in that quarter", year: "Any day in that year" })[form.values.period] || "Date", type: "date", required: true },
+          { name: "done", label: TIMED_REPORTS.includes(form.values.period) ? "Work done" : "Details", type: "textarea", required: true },
           { name: "problems", label: "Problems", type: "textarea" },
           { name: "plans", label: "Next plans", type: "textarea" },
         ]} />

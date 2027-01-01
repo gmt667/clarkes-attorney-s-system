@@ -1189,6 +1189,18 @@ test("weekly and monthly reports go to partners and administrators", async () =>
   assert.equal((await law.post("/reports", send)).status, 409);
 });
 
+test("other kinds of report", async () => {
+  const law = await as("lawyer");
+  const send = (period, date, done = "Work") => law.post("/reports", { period, date, done });
+  for (const p of ["day", "quarter", "year", "case", "court", "meeting", "incident", "other"]) assert.equal((await send(p, "2026-05-14")).status, 201, p);
+  await send("quarter", "2026-06-30", "More"); // the same quarter is replaced
+  await send("incident", "2026-05-14", "A second one"); // two incidents in a day are both kept
+  const mine = (await law.get("/reports")).body.mine;
+  assert.equal(mine.length, 9);
+  assert.deepEqual(mine.filter(x => ["quarter", "year"].includes(x.period)).map(x => [x.period, x.start_date]).sort(), [["quarter", "2026-04-01"], ["year", "2026-01-01"]]);
+  assert.ok((await send("nonsense", "2026-05-14")).body.errors.period);
+});
+
 test("an old Accounts sign-in is suspended, not made an administrator with access", async () => {
   await q("ALTER TABLE users DROP CONSTRAINT users_role_check");
   await q("UPDATE users SET role = 'accounts' WHERE username = 'acc'");

@@ -70,7 +70,10 @@ export const LEAVE_KINDS = ["annual", "sick", "study", "maternity", "compassiona
 export const requestLabel = (kind, gender) => (kind === "maternity" && { female: "Maternity leave", male: "Paternity leave" }[gender]) || label(REQUEST_KINDS, kind);
 export const MONEY_KINDS = ["loan", "advance"];
 export const REQUEST_STATUS = [["waiting", "Waiting"], ["approved", "Approved"], ["declined", "Declined"], ["cancelled", "Cancelled"]];
-export const REPORT_PERIODS = [["week", "Weekly"], ["month", "Monthly"]];
+export const REPORT_PERIODS = [["day", "Daily"], ["week", "Weekly"], ["month", "Monthly"], ["quarter", "Quarterly"], ["year", "Yearly"],
+  ["case", "Case progress"], ["court", "Court attendance"], ["meeting", "Client meeting"], ["incident", "Incident"], ["other", "Other"]];
+/** Reports on a stretch of time, sent once for each. The rest are about one thing, on one day. */
+export const TIMED_REPORTS = ["day", "week", "month", "quarter", "year"];
 
 /** Groups in the website's gallery. */
 export const PICTURE_KINDS = [["event", "Firm Event"], ["greeting", "Season's Greetings"], ["commemoration", "Firm Commemoration"], ["notice", "Firm Notice"], ["public", "Public Notice"],
