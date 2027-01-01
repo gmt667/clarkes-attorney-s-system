@@ -15,9 +15,14 @@ export function Dashboard() {
   const { reload } = state;
   useEffect(() => { window.addEventListener("office-news", reload); return () => window.removeEventListener("office-news", reload); }, [reload]);
   const Page = { partner: PartnerToday, admin: AdminToday, lawyer: LawyerToday, consultant: LawyerToday, intern: InternToday, process: ProcessToday, logistics: LogisticsToday, it: ITToday }[u.role];
-  return <Loaded state={state}>{d => <Page d={d} />}</Loaded>;
+  return <Loaded state={state}>{d => <><Page d={d} /><LatestReports d={d} /></>}</Loaded>;
 }
 
+const LatestReports = ({ d }) => d.reports?.length > 0 && (
+  <section className="card"><h2>Latest reports</h2><ul className="plain">{d.reports.map(x => (
+    <li key={x.id}><Link to="/reports">{x.period_label} report from {x.name}</Link><span className="dim">{fmt(x.updated_at, "j M, H:i")}</span></li>
+  ))}</ul></section>
+);
 const Overdue = ({ d }) => d.overdue.length > 0 && (
   <section className="card alert"><h2>Past dates with no outcome recorded</h2><Agenda rows={d.overdue} showCase /></section>
 );

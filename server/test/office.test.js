@@ -1169,7 +1169,7 @@ test("leave and loan requests are answered by a partner or administrator, never 
   assert.equal((await pat.post(`/requests/${own}/decide`, { status: "approved" })).status, 200);
 });
 
-test("weekly and monthly reports go to partners and administrators", async () => {
+test("reports are for the whole office; only partners and administrators answer them", async () => {
   const law = await as("lawyer"), other = await as("other"), pat = await as("partner");
   const send = { period: "week", date: "2026-01-08", done: "Filed two applications" };
   const { id } = (await law.post("/reports", send)).body;
@@ -1179,14 +1179,37 @@ test("weekly and monthly reports go to partners and administrators", async () =>
   assert.ok((await law.post("/reports", { period: "week", date: "2026-01-08" })).body.errors.done);
   const mine = (await law.get("/reports")).body.mine;
   assert.deepEqual(mine.map(x => [x.period, x.start_date]), [["week", "2026-01-05"], ["month", "2026-01-01"]]);
-  assert.equal((await other.get("/reports")).body.team, undefined);
+  assert.equal((await other.get("/reports")).body.team.length, 2);
+  assert.equal((await other.get("/dashboard")).body.reports.length, 2);
   assert.equal((await other.post(`/reports/${id}/reply`, {})).status, 403);
   assert.equal((await pat.get("/reports")).body.team.length, 2);
   const told = (await all("SELECT user_id FROM notices WHERE key = $1", [`report:${id}`])).map(n => n.user_id);
-  assert.deepEqual(told, [U.secretary.id], "the administrator is told; partners can read it");
+  const colleagues = (await all("SELECT id FROM users WHERE is_active AND id <> $1", [U.lawyer.id])).map(p => p.id);
+  assert.deepEqual(told.sort(), colleagues.sort(), "every colleague is told, not the writer");
   assert.equal((await pat.post(`/reports/${id}/reply`, { reply: "Good" })).status, 200);
   assert.equal((await (await as("secretary")).post(`/reports/${id}/reply`, { reply: "Again" })).status, 409, "one answer only");
   assert.equal((await law.post("/reports", send)).status, 409);
+  const seen = async c => (await c.get("/reports")).body.team.find(x => x.id === id).reply;
+  assert.deepEqual([await seen(other), await seen(pat)], ["", "Good"], "a reply is not for the whole office");
+  assert.equal((await law.get("/reports")).body.mine.find(x => x.id === id).reply, "Good");
+  await q("UPDATE staff_reports SET shared = false");
+  assert.equal((await other.get("/reports")).body.team.length, 0, "reports sent before sharing stay private");
+  assert.equal((await pat.get("/reports")).body.team.length, 2);
+});
+
+test("a report is emailed to colleagues without its text", async () => {
+  const { setSenders } = await import("../notify.js");
+  const mails = [];
+  setSenders({ email: { sendMail: async m => mails.push(m) } });
+  try {
+    await q("UPDATE users SET personal_email = 'home@example.net' WHERE id = $1", [U.other.id]);
+    assert.equal((await (await as("lawyer")).post("/reports", { period: "case", date: "2026-05-14", done: "Banda appeal heard" })).status, 201);
+    const people = (await one("SELECT COUNT(*) AS n FROM users WHERE is_active AND id <> $1", [U.lawyer.id])).n;
+    for (let i = 0; i < 100 && mails.length <= Number(people); i++) await new Promise(done => setTimeout(done, 20));
+    assert.equal(mails.length, Number(people) + 1, "each colleague, and the personal address too");
+    assert.ok(mails.some(m => m.to === "home@example.net"));
+    for (const m of mails) assert.ok(!/Banda/.test(m.subject + m.text));
+  } finally { setSenders(); }
 });
 
 test("other kinds of report", async () => {

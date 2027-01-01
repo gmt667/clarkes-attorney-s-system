@@ -12,13 +12,17 @@ const HOUR = 3600000;
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** Tells these people once. A problem here never stops the work that caused it. */
-export async function tell(userIds, { key, title, body = "", url = "/" }) {
+export async function tell(userIds, { key, title, body = "", url = "/", later = false }) {
   const ids = [...new Set(userIds.filter(Boolean).map(Number))];
   if (!ids.length) return;
   const { rows } = await q(`INSERT INTO notices (user_id, key, title, body, url) SELECT id, $2, $3, $4, $5 FROM users WHERE id = ANY($1) AND is_active
     ON CONFLICT (user_id, key) DO NOTHING RETURNING user_id`, [ids, key, title.slice(0, 200), body.slice(0, 400), url]);
   // Keys ending ":soon" are not emailed here: the morning reminder email covers those.
-  if (rows.length && !key.endsWith(":soon")) await emailNotice(rows.map(n => n.user_id), title, url);
+  if (!rows.length || key.endsWith(":soon")) return;
+  const sending = emailNotice(rows.map(n => n.user_id), title, url);
+  // "later": nobody waits on the screen while a whole office is emailed.
+  if (later) sending.catch(e => console.error("Notification emails not sent:", e.message));
+  else await sending;
 }
 
 /** A copy by email, to the work address and any personal one. Only the title and a link: titles never name a client. */

@@ -1,5 +1,5 @@
 // Today page, search and conflict check.
-import { isLawyer } from "../../shared/choices.js";
+import { isLawyer, label, REPORT_PERIODS } from "../../shared/choices.js";
 import express from "express";
 import { all, one, params, like, log } from "../db.js";
 import { systemReport } from "../system.js";
@@ -85,6 +85,10 @@ r.get("/dashboard", async (req, res) => {
       WHERE a.status = 'confirmed' AND a.start::date > $1::date AND a.start::date <= $1::date + 7 ORDER BY a.start`, [today])).map(apptOut);
   }
   if (u.can.decidesRequests) out.staff_waiting = (await one("SELECT COUNT(*) AS n FROM staff_requests WHERE status = 'waiting' AND user_id <> $1", [u.id])).n;
+  // The last two weeks of reports from colleagues, on every dashboard.
+  out.reports = (await all(`SELECT s.id, s.period, s.updated_at, uname(w) AS name FROM staff_reports s JOIN users w ON w.id = s.user_id
+    WHERE s.user_id <> $1 AND (s.shared OR $2) AND s.updated_at > now() - interval '14 days' ORDER BY s.updated_at DESC LIMIT 5`, [u.id, u.can.decidesRequests]))
+    .map(x => ({ ...x, period_label: label(REPORT_PERIODS, x.period) }));
   res.json(out);
 });
 

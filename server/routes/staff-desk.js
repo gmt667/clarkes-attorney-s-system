@@ -1,5 +1,6 @@
 // What staff ask of the firm and report to it: leave, loans and other requests, and work reports.
-// Each person reads their own. Partners and administrators also read everyone's and answer them, but never their own.
+// Requests are private: each person reads their own, and partners and administrators read and answer everyone's.
+// Reports are read by everyone in the office; only partners and administrators answer them. Nobody answers their own.
 import express from "express";
 import { all, one, q, log } from "../db.js";
 import { Form, HttpError, notFound, denied, toId, REQUIRED } from "../check.js";
@@ -17,11 +18,6 @@ const reportOut = s => ({ ...s, period_label: label(REPORT_PERIODS, s.period) })
 
 /** Partners and administrators other than this person. */
 const deciders = async me => (await all("SELECT id FROM users WHERE is_active AND role IN ('partner', 'admin') AND id <> $1", [me])).map(p => p.id);
-/** Reports go to the administrators. Partners can read them too; they are told only when there is no other administrator. */
-async function readers(me) {
-  const admins = (await all("SELECT id FROM users WHERE is_active AND role = 'admin' AND id <> $1", [me])).map(p => p.id);
-  return admins.length ? admins : deciders(me);
-}
 /** Once one person has answered, the others no longer have it waiting in their bell. */
 const settled = (key, from) => q("UPDATE notices SET read_at = now() WHERE key = $1 AND user_id <> $2 AND read_at IS NULL", [key, from]);
 /** Someone else's row, for a partner or administrator to answer. */
@@ -86,7 +82,11 @@ r.post("/requests/:id/cancel", async (req, res) => {
 
 r.get("/reports", async (req, res) => {
   const u = req.user, out = { today: localDate(), mine: (await all(`${REPORTS} WHERE s.user_id = $1 ORDER BY s.start_date DESC, s.id DESC LIMIT 60`, [u.id])).map(reportOut) };
-  if (u.can.decidesRequests) out.team = (await all(`${REPORTS} WHERE s.user_id <> $1 ORDER BY (s.reviewed_at IS NULL) DESC, s.updated_at DESC LIMIT 100`, [u.id])).map(reportOut);
+  const decides = u.can.decidesRequests;
+  const order = decides ? "(s.reviewed_at IS NULL) DESC, s.updated_at DESC" : "s.updated_at DESC";
+  const team = (await all(`${REPORTS} WHERE s.user_id <> $1 AND (s.shared OR $2) ORDER BY ${order} LIMIT 100`, [u.id, decides])).map(reportOut);
+  // A reply is between the writer and the person who answered.
+  out.team = decides ? team : team.map(x => ({ ...x, reply: "" }));
   res.json(out);
 });
 
@@ -104,13 +104,17 @@ r.post("/reports", async (req, res) => {
     : period === "month" ? `${date.slice(0, 7)}-01`
     : period === "quarter" ? `${date.slice(0, 4)}-${String(month - ((month - 1) % 3)).padStart(2, "0")}-01`
     : period === "year" ? `${date.slice(0, 4)}-01-01` : date;
+  // IT support's account is not shown to the office, so its reports stay with partners and administrators.
+  const shared = req.user.role !== "it";
   const again = !TIMED_REPORTS.includes(period) ? "" :
     `ON CONFLICT (user_id, period, start_date) WHERE period IN ('day', 'week', 'month', 'quarter', 'year')
-     DO UPDATE SET done = $4, problems = $5, plans = $6, updated_at = now() WHERE staff_reports.reviewed_at IS NULL`;
-  const row = await one(`INSERT INTO staff_reports (user_id, period, start_date, done, problems, plans) VALUES ($1, $2, $3, $4, $5, $6)
-    ${again} RETURNING id`, [req.user.id, period, start, d.done, d.problems, d.plans]);
+     DO UPDATE SET done = $4, problems = $5, plans = $6, shared = $7, updated_at = now() WHERE staff_reports.reviewed_at IS NULL`;
+  const row = await one(`INSERT INTO staff_reports (user_id, period, start_date, done, problems, plans, shared) VALUES ($1, $2, $3, $4, $5, $6, $7)
+    ${again} RETURNING id`, [req.user.id, period, start, d.done, d.problems, d.plans, shared]);
   if (!row) throw new HttpError(409, "That report has already been answered, so it cannot be changed.");
-  await tell(await readers(req.user.id), { key: `report:${row.id}`, title: `${label(REPORT_PERIODS, period)} report from ${req.user.name}`, url: "/reports" });
+  const to = shared ? (await all("SELECT id FROM users WHERE is_active AND id <> $1", [req.user.id])).map(p => p.id) : await deciders(req.user.id);
+  // The report itself is not emailed: it can name clients, and some copies go to personal addresses.
+  await tell(to, { key: `report:${row.id}`, title: `${label(REPORT_PERIODS, period)} report from ${req.user.name}`, url: "/reports", later: true });
   res.status(201).json({ id: row.id });
 });
 
@@ -121,7 +125,6 @@ r.post("/reports/:id/reply", async (req, res) => {
   const d = f.done();
   const { rowCount } = await q("UPDATE staff_reports SET reply = $2, reviewed_by = $3, reviewed_at = now() WHERE id = $1 AND reviewed_at IS NULL", [row.id, d.reply, req.user.id]);
   if (!rowCount) throw new HttpError(409, "This report has already been answered.");
-  await settled(`report:${row.id}`, row.user_id);
   await tell([row.user_id], { key: `report:${row.id}:read`, title: "Your report has been read", url: "/reports" });
   res.json({ ok: true });
 });

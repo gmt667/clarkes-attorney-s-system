@@ -118,7 +118,7 @@ export function Reports() {
   const today = state.data?.today || "";
   const submit = e => form.submit(e, async v => {
     await post("/reports", { ...v, date: v.date || today });
-    form.setValues(empty); setSent(u.can.decidesRequests ? "Sent." : "Sent to the administrator. Partners can read it too."); state.reload();
+    form.setValues(empty); setSent(u.role === "it" ? "Sent to the administrator and partners." : "Sent. Everyone in the office has been told."); state.reload();
   });
   return (
     <>
@@ -126,6 +126,8 @@ export function Reports() {
       {sent && <p className="msg success" role="status">{sent}</p>}
       <form className="card narrow-form" onSubmit={submit} noValidate>
         <h2>Send a report</h2>
+        <p className="dim">{u.role === "it" ? "The administrator and partners can read this report."
+          : "Everyone in the office can read this report, so leave out anything private about a client."}</p>
         <Fields values={{ ...form.values, date: form.values.date || today }} set={form.set} errors={form.errors} spec={[
           { name: "period", label: "Kind of report", type: "select", options: opts(REPORT_PERIODS), required: true, noBlank: true },
           { name: "date", label: ({ week: "Any day in that week", month: "Any day in that month", quarter: "Any day in that quarter", year: "Any day in that year" })[form.values.period] || "Date", type: "date", required: true },
@@ -138,7 +140,7 @@ export function Reports() {
       <Loaded state={state}>{d => (
         <>
           {d.team && <section className="card"><h2>Reports from staff</h2>{d.team.length ? <ul className="plain">{d.team.map(x => (
-            <Report key={x.id} x={x} who>{!x.reviewed_at && <Answer url={`/reports/${x.id}/reply`} field="reply" label="Your reply" done={state.reload} buttons={[["Mark as read", {}]]} />}</Report>
+            <Report key={x.id} x={x} who>{u.can.decidesRequests && !x.reviewed_at && <Answer url={`/reports/${x.id}/reply`} field="reply" label="Your reply" done={state.reload} buttons={[["Mark as read", {}]]} />}</Report>
           ))}</ul> : <p className="dim">None yet.</p>}</section>}
           <section className="card"><h2>My reports</h2>{d.mine.length ? <ul className="plain">{d.mine.map(x => <Report key={x.id} x={x} />)}</ul> : <p className="dim">You have not sent any.</p>}</section>
         </>

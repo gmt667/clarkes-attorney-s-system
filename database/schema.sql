@@ -355,6 +355,9 @@ ALTER TABLE staff_reports ALTER COLUMN period TYPE varchar(10);
 CREATE UNIQUE INDEX IF NOT EXISTS staff_reports_one_per_period ON staff_reports (user_id, period, start_date)
   WHERE period IN ('day', 'week', 'month', 'quarter', 'year');
 
+-- A shared report is read by everyone in the office. Reports sent before this stay with partners and administrators.
+ALTER TABLE staff_reports ADD COLUMN IF NOT EXISTS shared boolean NOT NULL DEFAULT false;
+
 -- Each person's profile photo, a small JPEG. Seen only by signed-in staff.
 CREATE TABLE IF NOT EXISTS user_photos (
   user_id int PRIMARY KEY REFERENCES users ON DELETE CASCADE,
