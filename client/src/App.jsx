@@ -104,7 +104,7 @@ const OFFICE_MENU = [
   ["Firm", [["/cases", "Cases"], ["/clients", "Clients"], ["/calendar", "Calendar"], ["/appointments", "Appointments"], ["/invoices", "Invoices"], ["/documents", "Documents"], ["/conflict-check", "Conflict check"]]],
   ["Administration", [["/staff", "Staff"], ["/company-email", "Company email"], ["/website-pictures", "Website pictures"], ["/posters", "Posters"], ["/activity", "Activity log"], ["/settings", "Firm settings"], ["/languages", "Languages"]]],
 ];
-const STAFF_DESK = ["My requests", [["/requests", "Leave and loans"], ["/reports", "Reports"]]];
+const STAFF_DESK = ["My office", [["/requests", "Leave and loans"], ["/reports", "Reports"]]];
 const MENUS = {
   partner: OFFICE_MENU,
   admin: OFFICE_MENU,
