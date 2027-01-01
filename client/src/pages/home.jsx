@@ -44,7 +44,7 @@ const Fig = ({ to, value, text }) => <p><Link to={to}><b>{value}</b> {text}</Lin
 const FirmFigures = ({ d, d: { figures: f } }) => (
   <section className="card figures grid">
         <Fig to="/cases" value={d.open_matters} text={`open case${d.open_matters === 1 ? "" : "s"}`} />
-        <Fig to="/invoices" value={`MWK ${mwk(d.owed)}`} text={`owed on ${plural(d.unpaid_count, "invoice")}`} />
+        <Fig to="/invoices?show=unpaid" value={`MWK ${mwk(d.owed)}`} text={`owed on ${plural(d.unpaid_count, "invoice")}`} />
         <Fig to="/invoices?show=all" value={`MWK ${mwk(f.paid_month)}`} text="received this month" />
         <Fig to="/invoices?show=draft" value={f.drafts} text={`draft invoice${f.drafts === 1 ? "" : "s"}`} />
         <Fig to="/cases?status=all" value={f.new_cases} text="cases opened this month" />
@@ -110,7 +110,7 @@ function LawyerToday({ d }) {
         <div>
           <section className="card figures">
             <Fig to="/cases" value={d.open_matters} text={`open case${d.open_matters === 1 ? "" : "s"}`} />
-            <Fig to="/invoices" value={`MWK ${mwk(d.owed)}`} text={`owed on my cases (${plural(d.unpaid_count, "invoice")})`} />
+            <Fig to="/invoices?show=unpaid" value={`MWK ${mwk(d.owed)}`} text={`owed on my cases (${plural(d.unpaid_count, "invoice")})`} />
           </section>
           <TodayAppointments d={d} mine />
         </div>

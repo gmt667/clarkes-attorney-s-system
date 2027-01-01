@@ -14,7 +14,7 @@ export function InvoiceList() {
       <Head title="Invoices">{u.can.managesInvoices && <Link className="btn" to="/invoices/new">New invoice</Link>}</Head>
       <Loaded state={state}>{d => (
         <>
-          <Tabs name="show" current={d.show} items={[["unpaid", "Unpaid"], ["overdue", "Overdue"], ["draft", "Drafts"], ["all", "All"]]} />
+          <Tabs name="show" current={d.show} items={[["all", "All"], ["paid", "Paid"], ["unpaid", "Unpaid"], ["overdue", "Overdue"], ["draft", "Draft"]]} />
           {d.rows.length ? <div className="card"><InvoicesTable rows={d.rows} />
             {Number(d.owed) > 0 && <p className="sum">Balance of these invoices: <b>MWK {mwk(d.owed)}</b></p>}<Pages data={d} /></div>
             : <p>No invoices to show.</p>}

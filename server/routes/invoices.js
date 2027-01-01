@@ -11,9 +11,10 @@ export default r;
 const see = allow("seesInvoices"), manage = allow("managesInvoices");
 
 r.get("/", see, async (req, res) => {
-  const show = ["unpaid", "overdue", "draft", "all"].includes(req.query.show) ? req.query.show : "unpaid";
+  const show = ["all", "paid", "unpaid", "overdue", "draft"].includes(req.query.show) ? req.query.show : "all";
   const P = params();
   let where = invoiceVis(req.user, P);
+  if (show === "paid") where += " AND i.status = 'issued' AND i.balance <= 0";
   if (show === "unpaid") where += " AND i.balance > 0";
   if (show === "overdue") where += ` AND i.status = 'issued' AND i.balance > 0 AND i.due < ${P(localDate())}`;
   if (show === "draft") where += " AND i.status = 'draft'";

@@ -72,7 +72,7 @@ async function remind(u) {
     const i = await one(`SELECT COUNT(*) FILTER (WHERE due < $1::date) AS late, COUNT(*) FILTER (WHERE due >= $1::date) AS soon
       FROM invoice_view WHERE status = 'issued' AND balance > 0 AND due <= $1::date + 3`, [today]);
     const parts = [i.late && `${plural(i.late, "invoice")} overdue`, i.soon && `${plural(i.soon, "invoice")} due within 3 days`].filter(Boolean);
-    if (parts.length) await add(`invoices:${today}`, parts.join(", "), "Send a reminder or record the payment.", i.late ? "/invoices?show=overdue" : "/invoices");
+    if (parts.length) await add(`invoices:${today}`, parts.join(", "), "Send a reminder or record the payment.", i.late ? "/invoices?show=overdue" : "/invoices?show=unpaid");
   }
   await q("DELETE FROM notices WHERE user_id = $1 AND created_at < now() - interval '90 days'", [u.id]);
 }

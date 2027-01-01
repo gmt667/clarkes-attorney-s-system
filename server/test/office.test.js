@@ -625,6 +625,20 @@ test("checking for notifications does not keep someone signed in", async () => {
   assert.ok(await end() > before);
 });
 
+test("the invoice list can be filtered", async () => {
+  const s = await as("partner");
+  const open = await invoice("issued"), late = await invoice("issued"), paid = await invoice("issued"), draft = await invoice();
+  await q("UPDATE invoices SET due = $1 WHERE id = $2", [addDays(localDate(), -3), late.id]);
+  await q("INSERT INTO payments (invoice_id, date, amount, method, received_by) VALUES ($1, $2, 1100, 'cash', $3)", [paid.id, localDate(), U.partner.id]);
+  const list = async show => (await s.get(`/invoices${show}`)).body.rows.map(i => i.id).sort((a, b) => a - b);
+  assert.deepEqual(await list(""), [open.id, late.id, paid.id, draft.id]);
+  assert.deepEqual(await list("?show=all"), [open.id, late.id, paid.id, draft.id]);
+  assert.deepEqual(await list("?show=paid"), [paid.id]);
+  assert.deepEqual(await list("?show=unpaid"), [open.id, late.id]);
+  assert.deepEqual(await list("?show=overdue"), [late.id]);
+  assert.deepEqual(await list("?show=draft"), [draft.id]);
+});
+
 test("invoice life", async () => {
   const s = await as("secretary");
   const d = { matter_id: m.id, date: "2026-01-01", due: "2026-01-31", vat_rate: "10",
