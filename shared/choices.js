@@ -53,7 +53,7 @@ export function abilities(role) {
     managesDates: full || legal,
     usesDocuments: !["process", "logistics"].includes(role),
     seesInvoices: full || isLawyer(role),
-    managesInvoices: full,
+    managesInvoices: ["partner", "admin"].includes(role), // IT support sees invoices but does not make them
     seesAppointments: full || legal,
     // The firm's upkeep belongs to the administrator and IT support, not to partners.
     managesSettings: ["admin", "it"].includes(role), // firm settings and the greeting in each language

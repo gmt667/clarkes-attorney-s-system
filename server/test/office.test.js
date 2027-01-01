@@ -271,6 +271,9 @@ test("IT support has full control of the firm and the system, but its account is
     "/documents", "/appointments", "/conflicts?q=zebra", "/matters/options", `/matters/${m.id}`, `/clients/${c.id}`, `/dates/${e.id}`, `/invoices/${i.id}`])
     assert.equal((await s.get(url)).status, 200, url);
   assert.equal((await s.post("/clients", { name: "New Client", kind: "person" })).status, 201);
+  // IT support sees invoices but does not make them; the administrator and partners do.
+  assert.equal((await s.get("/invoices/options")).status, 403);
+  assert.equal((await s.post("/invoices", {})).status, 403);
   // The system dashboard, and the system actions only IT has.
   const { body: d } = await s.get("/dashboard");
   assert.ok(d.system.database > 0 && d.system.staff.length === 7 && d.system.online >= 1 && Array.isArray(d.system.errors));
