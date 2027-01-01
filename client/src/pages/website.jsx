@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { api, del } from "../api.js";
-import { Fields, Head, Loaded, fmt, opts, useForm, useLoad } from "../ui.jsx";
+import { Fields, Head, Loaded, fmt, opts, useForm, useLoad, useSession } from "../ui.jsx";
 import { PICTURE_KINDS, label } from "../../../shared/choices.js";
 
 const LONGEST = 2000; // pixels
@@ -90,4 +90,4 @@ export function WebsitePictures() {
 }
 
 /** On the partner's and administrator's dashboards. */
-export const PostPicture = () => <><Link className="btn quiet" to="/website-pictures">Post a website picture</Link><Link className="btn quiet" to="/posters">Make a poster</Link></>;
+export const PostPicture = () => (useSession().user.can.postsToWebsite ? <><Link className="btn quiet" to="/website-pictures">Post a website picture</Link><Link className="btn quiet" to="/posters">Make a poster</Link></> : null);

@@ -316,7 +316,7 @@ test("pages open for each role", async () => {
   const work = ["/matters/options", "/conflicts?q=zebra", "/calendar", "/calendar?month=2025-02", "/dates/options", `/dates/${e.id}`,
     "/appointments", "/appointments?show=all", "/appointments/options", `/appointments/${a.id}`];
   const bills = ["/invoices", "/invoices?show=all", `/invoices/${inv.id}`];
-  const manage = ["/invoices/options"], admin = ["/staff", "/firm", "/activity"];
+  const manage = ["/invoices/options"], admin = ["/staff", "/activity"];
   const can = { partner: [...common, ...work, ...bills, ...manage, ...admin], lawyer: [...common, ...work, ...bills] };
   for (const [role, ok] of Object.entries(can)) {
     const s = await as(role);
@@ -338,7 +338,7 @@ test("each role gets its own Today page", async () => {
 test("the administrator does all a partner does, but is not a lawyer", async () => {
   U.admin = await one("INSERT INTO users (username, first_name, role, email, password) SELECT 'adm', 'adm', 'admin', 'adm@example.com', password FROM users WHERE username = 'pat' RETURNING *");
   const e = await event(), inv = await invoice("issued"), s = await as("admin");
-  assert.deepEqual(abilities("admin"), { ...abilities("partner"), createsMailboxes: false }); // only partners and IT make email addresses
+  assert.deepEqual(abilities("admin"), { ...abilities("partner"), createsMailboxes: false, managesSettings: true, postsToWebsite: true }); // partners make email addresses, not the upkeep
   for (const url of ["/staff", "/firm", "/activity", "/website", "/appointments", "/documents", "/calendar", "/invoices", "/invoices/options", "/conflicts?q=zebra",
     `/matters/${m2.id}`, `/clients/${c2.id}`, `/dates/${e.id}`, `/invoices/${inv.id}`]) assert.equal((await s.get(url)).status, 200, url);
   // Not offered as a lawyer or on a team, refused if sent anyway, and not in the lawyers' workload.
@@ -549,9 +549,9 @@ test("website enquiry", async () => {
 const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200)]);
 
 test("website pictures", async () => {
-  const s = await as("secretary"), p = await as("partner"), a = anon();
+  const s = await as("secretary"), a = anon();
   const d = { title: "Open day", category: "event", width: "1600", height: "900" };
-  for (const who of ["lawyer", "accounts"]) assert.equal((await (await as(who)).upload("/website", d, { data: JPG, name: "a.jpg" })).status, 403, who);
+  for (const who of ["lawyer", "accounts", "partner"]) assert.equal((await (await as(who)).upload("/website", d, { data: JPG, name: "a.jpg" })).status, 403, who);
   assert.equal((await a.upload("/website", d, { data: JPG, name: "a.jpg" })).status, 401);
   const fake = await s.upload("/website", d, { data: Buffer.from("<script>alert(1)</script>"), name: "a.jpg" });
   assert.deepEqual([fake.status, Object.keys(fake.body.errors)], [400, ["file"]]);
@@ -566,14 +566,14 @@ test("website pictures", async () => {
   // Changing the words keeps the picture; a new picture gets a new address.
   const now = async () => (await a.get("/public/gallery")).body.pictures[0];
   assert.equal((await h(await as("lawyer"), "put", `/website/${id}`).field("title", "No").field("category", "event")).status, 403);
-  assert.equal((await h(p, "put", `/website/${id}`).field("title", "Law Week").field("category", "notice")).status, 200);
+  assert.equal((await h(s, "put", `/website/${id}`).field("title", "Law Week").field("category", "notice")).status, 200);
   assert.deepEqual([(await now()).title, (await now()).category, (await now()).image], ["Law Week", "Firm Notice", before]);
-  await h(p, "put", `/website/${id}`).field("title", "Law Week").field("category", "notice").field("width", "600").field("height", "900").attach("file", Buffer.concat([JPG, JPG]), "b.jpg");
+  await h(s, "put", `/website/${id}`).field("title", "Law Week").field("category", "notice").field("width", "600").field("height", "900").attach("file", Buffer.concat([JPG, JPG]), "b.jpg");
   assert.equal((await now()).orientation, "portrait");
   assert.notEqual((await now()).image, before);
   assert.equal((await a.get(`/public/gallery/${id}`)).body.length, JPG.length * 2);
   assert.equal(fs.readdirSync(path.join(process.env.DOCS_DIR, "website")).length, 1);
-  assert.equal((await h(p, "delete", `/website/${id}`)).status, 200);
+  assert.equal((await h(s, "delete", `/website/${id}`)).status, 200);
   assert.equal((await a.get(`/public/gallery/${id}`)).status, 404);
 });
 
@@ -1000,7 +1000,7 @@ test("sign-in works behind a web server on the same machine, and forged sites ar
 });
 
 test("large uploads can be sent in pieces", async () => {
-  const s = await as("partner"), other = await as("lawyer"), id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  const s = await as("secretary"), other = await as("lawyer"), id = "0f8fad5b-d9cb-469f-a165-70867728950e";
   const send = async (buf, type) => {
     const count = Math.ceil(buf.length / 40_000);
     for (let n = 0; n < count; n++)
@@ -1109,7 +1109,9 @@ test("the greeting changes each day, and words are added only by those in charge
   const at = t => greeting({}, new Date(`2027-01-04T${t}:00+02:00`)).words;
   assert.deepEqual(["04:59", "05:00", "12:00", "14:00", "17:00", "21:00"].map(at), ["Good night", "Good morning", "Good day", "Good afternoon", "Good evening", "Good night"]);
   assert.deepEqual([day("05").welcome, day("06").welcome, day("07").welcome], ["Takulandirani", "Welcome", "Kalibu"]);
-  const boss = await as("partner"), law = await as("lawyer");
+  const boss = await as("secretary"), law = await as("lawyer");
+  for (const url of ["/firm", "/website"]) assert.equal((await (await as("partner")).get(url)).status, 403, url);
+  assert.equal((await (await as("partner")).put("/languages/yao", { morning: "x" })).status, 403);
   assert.equal((await law.put("/languages/yao", { morning: "x" })).status, 403);
   assert.equal((await boss.put("/languages/zz", {})).status, 404);
   assert.equal((await boss.put("/languages/yao", { morning: "Typed words", other: "ignored" })).status, 200);

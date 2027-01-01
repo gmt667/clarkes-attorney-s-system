@@ -11,7 +11,7 @@ import { LANGUAGES, PARTS, WORDS } from "../../shared/languages.js";
 
 const r = express.Router();
 export default r;
-const admin = allow("administers"), staffAdmin = allow("managesStaff");
+const admin = allow("administers"), settings = allow("managesSettings"), staffAdmin = allow("managesStaff");
 
 const TOP = ["partner", "admin"];
 // IT is the outside hosting account. It is made and changed only on the server (npm run add-staff), never through these pages,
@@ -175,9 +175,9 @@ r.put("/staff/:id", staffAdmin, async (req, res) => {
 
 const FIRM = ["name", "address", "phone", "email", "tax_number", "vat_rate", "payment_details", "invoice_days", "booking_open"];
 
-r.get("/firm", admin, async (req, res) => res.json({ firm: await one("SELECT * FROM firm_settings WHERE id = 1") }));
+r.get("/firm", settings, async (req, res) => res.json({ firm: await one("SELECT * FROM firm_settings WHERE id = 1") }));
 
-r.put("/firm", admin, async (req, res) => {
+r.put("/firm", settings, async (req, res) => {
   const f = new Form(req.body);
   f.str("name", { max: 120, required: true });
   f.str("address");
@@ -195,7 +195,7 @@ r.put("/firm", admin, async (req, res) => {
 });
 
 // The greeting and menu words in one language
-r.put("/languages/:code", admin, async (req, res) => {
+r.put("/languages/:code", settings, async (req, res) => {
   const code = req.params.code, language = label(LANGUAGES, code);
   if (!values(LANGUAGES).includes(code)) throw notFound();
   const words = {};

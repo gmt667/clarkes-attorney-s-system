@@ -8,7 +8,7 @@ const LISTS = {
   "/cases": u => !u.can.noCases, "/clients": u => !u.can.noCases, "/calendar": u => u.can.seesDates, "/appointments": u => u.can.seesAppointments,
   "/invoices": u => u.can.seesInvoices, "/documents": u => u.can.usesDocuments, "/conflict-check": u => u.can.editsCases,
   "/website-pictures": u => u.can.postsToWebsite, "/posters": u => u.can.postsToWebsite,
-  "/staff": u => u.can.managesStaff, "/settings": u => u.can.administers, "/activity": u => u.can.managesStaff,
+  "/staff": u => u.can.managesStaff, "/settings": u => u.can.managesSettings, "/activity": u => u.can.managesStaff,
 };
 const RECORDS = {
   cases: (u, P) => `matters m WHERE ${matterVis(u, "m", P)} AND m.id = `,

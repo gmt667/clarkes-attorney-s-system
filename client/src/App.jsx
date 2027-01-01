@@ -76,13 +76,13 @@ export default function App() {
           <Route path="documents/new" element={<DocNew />} />
           <Route path="documents/upload" element={<DocUpload />} />
           <Route path="documents/:id" element={<DocView />} />
-          <Route path="website-pictures" element={<WebsitePictures />} />
+          <Route path="website-pictures" element={<MayPost><WebsitePictures /></MayPost>} />
           <Route path="posters" element={<MayPost><Suspense fallback={<p className="loading">Loading…</p>}><Posters /></Suspense></MayPost>} />
           <Route path="staff" element={<StaffList />} />
           <Route path="staff/new" element={<StaffForm />} />
           <Route path="staff/:id" element={<StaffForm />} />
-          <Route path="settings" element={<FirmForm />} />
-          <Route path="languages" element={<MayLanguages><Languages /></MayLanguages>} />
+          <Route path="settings" element={<MaySettings><FirmForm /></MaySettings>} />
+          <Route path="languages" element={<MaySettings><Languages /></MaySettings>} />
           <Route path="company-email" element={<MayEmail><Mailboxes /></MayEmail>} />
           <Route path="activity" element={<Activity />} />
           <Route path="*" element={<NotFound />} />
@@ -95,7 +95,7 @@ export default function App() {
 const Envelope = () => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18v12H3zM3 7l9 7 9-7" /></svg>;
 const Gear = () => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
   <path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="3" /><circle cx="8" cy="17" r="3" /></svg>;
-const MayLanguages = ({ children }) => (useSession().user.can.administers ? children : <Denied />);
+const MaySettings = ({ children }) => (useSession().user.can.managesSettings ? children : <Denied />);
 const MayEmail = ({ children }) => (useSession().user.can.createsMailboxes ? children : <Denied />);
 const MayPost = ({ children }) => (useSession().user.can.postsToWebsite ? children : <Denied />);
 
@@ -127,7 +127,9 @@ const MENUS = {
 };
 // Everyone can ask for leave or a loan, and send reports.
 for (const role of Object.keys(MENUS)) if (role !== "partner") MENUS[role] = [...MENUS[role], STAFF_DESK];
-MENUS.partner = [...OFFICE_MENU, STAFF_DESK];
+// Partners are not shown the firm's upkeep pages.
+const NOT_FOR_PARTNERS = ["/website-pictures", "/posters", "/settings", "/languages"];
+MENUS.partner = [...OFFICE_MENU.map(([group, items]) => [group, items.filter(([to]) => !NOT_FOR_PARTNERS.includes(to))]), STAFF_DESK];
 const SECTIONS = { "/email": /^\/email/, "/cases": /^\/cases/, "/clients": /^\/clients/, "/calendar": /^\/(calendar|dates)/, "/appointments": /^\/appointments/,
   "/invoices": /^\/invoices(?!\/new)/, "/staff": /^\/staff/, "/documents": /^\/documents/ };
 
@@ -194,7 +196,7 @@ function Shell() {
             <button className="btn quiet">{t("Search")}</button>
           </form>}<div className="top-tools"><Link className="btn quiet gear" to="/email" aria-label="Email" title="Email"><Envelope /></Link><Link className="btn quiet gear" to="/my-settings" aria-label="My settings" title="My settings"><Gear /></Link><Bell /></div></div>}
           {!user.must_change_password && loc.pathname === "/" && <p className="greeting"><strong>{hello.welcome}, {user.name.split(" ")[0]}. {hello.words}.</strong>
-            <span className="dim">Today’s language: {hello.language}{hello.missing && (user.can.administers ? <> · <Link to="/languages">add the greeting</Link></> : " (greeting not added yet)")}</span></p>}
+            <span className="dim">Today’s language: {hello.language}{hello.missing && (user.can.managesSettings ? <> · <Link to="/languages">add the greeting</Link></> : " (greeting not added yet)")}</span></p>}
           <InstallOffer />
           <Flash />
           {!user.must_change_password && <UsedBefore />}

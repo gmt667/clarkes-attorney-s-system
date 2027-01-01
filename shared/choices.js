@@ -40,7 +40,7 @@ export function abilities(role) {
   // so they are not offered as a case's lead lawyer (see lawyerOptions in server/access.js). IT also runs the system itself.
   const full = ["partner", "admin", "it"].includes(role);
   return {
-    administers: full, // staff accounts, firm settings and the activity log
+    administers: full, // staff accounts and the activity log
     managesStaff: full,
     runsSystem: role === "it", // the system dashboard and system actions (backup, restart)
     noCases: ["process", "logistics"].includes(role), // no case files, clients or documents
@@ -55,7 +55,9 @@ export function abilities(role) {
     seesInvoices: full || isLawyer(role),
     managesInvoices: full,
     seesAppointments: full || legal,
-    postsToWebsite: full,
+    // The firm's upkeep belongs to the administrator and IT support, not to partners.
+    managesSettings: ["admin", "it"].includes(role), // firm settings and the greeting in each language
+    postsToWebsite: ["admin", "it"].includes(role), // website pictures and posters
     decidesRequests: ["partner", "admin"].includes(role), // answers leave and loan requests, and reads staff reports
     createsMailboxes: ["partner", "it"].includes(role), // new company email addresses
   };
