@@ -25,7 +25,7 @@ async function prepare(file) {
 
 export function WebsitePictures() {
   const state = useLoad("/website");
-  const form = useForm({ title: "", category: "event" });
+  const form = useForm({ title: "", description: "", category: "event" });
   const [pic, setPic] = useState(null);
   const [done, setDone] = useState("");
   const [editing, setEditing] = useState(null);
@@ -41,16 +41,17 @@ export function WebsitePictures() {
   const submit = e => form.submit(e, async v => {
     const data = new FormData();
     data.append("title", v.title);
+    data.append("description", v.description);
     data.append("category", v.category);
     if (pic) { data.append("width", pic.width); data.append("height", pic.height); data.append("file", pic.blob, "picture.jpg"); }
     await api(editing ? `/website/${editing.id}` : "/website", { method: editing ? "PUT" : "POST", form: data });
     clear();
-    setDone(editing ? "Changed. The website shows the new version." : "Posted. It is now in the gallery on the website.");
+    setDone(editing ? "Changed. The website shows the new version." : "Posted. It is now on the home page and in the gallery.");
     state.reload();
   });
-  function clear() { setEditing(null); setPic(null); form.setErrors(null); form.setValues({ title: "", category: "event" }); input.current.value = ""; }
+  function clear() { setEditing(null); setPic(null); form.setErrors(null); form.setValues({ title: "", description: "", category: "event" }); input.current.value = ""; }
   function edit(p) {
-    clear(); setDone(""); setEditing(p); form.setValues({ title: p.title, category: p.category });
+    clear(); setDone(""); setEditing(p); form.setValues({ title: p.title, description: p.description, category: p.category });
     top.current.scrollIntoView({ block: "start" });
   }
   async function remove(p) {
@@ -74,6 +75,7 @@ export function WebsitePictures() {
         </div>
         <Fields values={form.values} set={form.set} errors={{ ...form.errors, file: undefined }} spec={[
           { name: "title", label: "Title", required: true, wide: true, help: "Shown under the picture, for example “Law Week 2027”." },
+          { name: "description", label: "Description", type: "textarea", required: true, wide: true, help: "A sentence or two about the picture. It shows on the home page and in the gallery." },
           { name: "category", label: "Group", type: "select", options: opts(PICTURE_KINDS), required: true, noBlank: true },
         ]} />
         <div className="acts"><button className="btn" disabled={form.busy}>{form.busy ? "Saving…" : editing ? "Save the change" : "Post to the website"}</button>
@@ -82,7 +84,7 @@ export function WebsitePictures() {
       <h2>Posted from here</h2>
       <Loaded state={state}>{d => (d.rows.length ? <div className="pics">{d.rows.map(p => (
         <figure key={p.id} className="card"><img src={p.image} alt={p.title} loading="lazy" />
-          <figcaption><strong>{p.title}</strong><span className="dim">{label(PICTURE_KINDS, p.category)}. {p.posted_by_name}, {fmt(p.created_at, "j M Y")}</span>
+          <figcaption><strong>{p.title}</strong>{p.description && <span>{p.description}</span>}<span className="dim">{label(PICTURE_KINDS, p.category)}. {p.posted_by_name}, {fmt(p.created_at, "j M Y")}</span>
             <span className="acts"><button className="btn quiet" type="button" onClick={() => edit(p)}>Change</button><button className="btn quiet danger" type="button" onClick={() => remove(p)}>Remove</button></span></figcaption></figure>
       ))}</div> : <p className="dim">None yet.</p>)}</Loaded>
     </>

@@ -29,7 +29,7 @@ r.use(allow("postsToWebsite"));
 
 /** Changes when the picture does, so browsers fetch the new one. */
 const address = p => `/api/public/gallery/${p.id}?v=${path.basename(p.file_path).slice(0, 8)}`;
-const ROWS = `SELECT p.id, p.title, p.category, p.file_path, p.created_at, uname(u) AS posted_by_name
+const ROWS = `SELECT p.id, p.title, p.description, p.category, p.file_path, p.created_at, uname(u) AS posted_by_name
   FROM site_pictures p LEFT JOIN users u ON u.id = p.posted_by ORDER BY p.id DESC`;
 r.get("/", async (req, res) => res.json({ rows: (await all(ROWS)).map(({ file_path, ...p }) => ({ ...p, image: address({ id: p.id, file_path }) })) }));
 
@@ -42,26 +42,27 @@ async function readPicture(req, res, { needsFile }) {
   }));
   const f = new Form(req.body);
   f.str("title", { max: 120, required: true });
+  f.str("description", { max: 500, required: true });
   f.choice("category", PICTURE_KINDS);
   f.int("width", { min: 1, max: 20000, def: 1 });
   f.int("height", { min: 1, max: 20000, def: 1 });
   const ext = req.file && pictureType(req.file.buffer);
   if (!req.file) { if (needsFile) f.err("file", REQUIRED); }
   else if (!ext) f.err("file", "Choose a JPG, PNG or WebP picture.");
-  const { title, category, width, height } = f.done();
-  if (!req.file) return { title, category };
+  const { title, description, category, width, height } = f.done();
+  if (!req.file) return { title, description, category };
   const shape = width / height;
   const rel = `${FOLDER}/${crypto.randomUUID().replace(/-/g, "")}${ext}`;
   fs.mkdirSync(path.join(config.DOCS_DIR, FOLDER), { recursive: true });
   fs.writeFileSync(path.join(config.DOCS_DIR, rel), req.file.buffer, { mode: 0o600 });
-  return { title, category, rel, orientation: shape > 1.15 ? "landscape" : shape < 0.87 ? "portrait" : "square" };
+  return { title, description, category, rel, orientation: shape > 1.15 ? "landscape" : shape < 0.87 ? "portrait" : "square" };
 }
 const drop = rel => fs.rm(path.join(config.DOCS_DIR, rel), { force: true }, () => {});
 
 r.post("/", async (req, res) => {
   const d = await readPicture(req, res, { needsFile: true });
-  const p = await one("INSERT INTO site_pictures (title, category, orientation, file_path, posted_by) VALUES ($1, $2, $3, $4, $5) RETURNING id",
-    [d.title, d.category, d.orientation, d.rel, req.user.id]);
+  const p = await one("INSERT INTO site_pictures (title, description, category, orientation, file_path, posted_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+    [d.title, d.description, d.category, d.orientation, d.rel, req.user.id]);
   await log(req.user.id, `Posted the picture '${d.title}' to the website`);
   res.status(201).json({ id: p.id });
 });
@@ -72,8 +73,8 @@ r.put("/:id", async (req, res) => {
   const old = id && await one("SELECT * FROM site_pictures WHERE id = $1", [id]);
   if (!old) throw notFound();
   const d = await readPicture(req, res, { needsFile: false });
-  await q("UPDATE site_pictures SET title = $1, category = $2, orientation = $3, file_path = $4 WHERE id = $5",
-    [d.title, d.category, d.orientation || old.orientation, d.rel || old.file_path, id]);
+  await q("UPDATE site_pictures SET title = $1, description = $2, category = $3, orientation = $4, file_path = $5 WHERE id = $6",
+    [d.title, d.description, d.category, d.orientation || old.orientation, d.rel || old.file_path, id]);
   if (d.rel) drop(old.file_path);
   await log(req.user.id, `Changed the picture '${d.title}' on the website`);
   res.json({ id });
@@ -93,7 +94,7 @@ r.delete("/:id", async (req, res) => {
 export const publicGallery = express.Router();
 
 publicGallery.get("/gallery", async (req, res) => {
-  const rows = await all("SELECT id, title, category, orientation, file_path FROM site_pictures ORDER BY id DESC LIMIT 100");
+  const rows = await all("SELECT id, title, description, category, orientation, file_path FROM site_pictures ORDER BY id DESC LIMIT 100");
   res.json({ pictures: rows.map(({ file_path, ...p }) => ({ ...p, category: PICTURE_KINDS.find(k => k[0] === p.category)?.[1] || "", image: address({ id: p.id, file_path }) })) });
 });
 

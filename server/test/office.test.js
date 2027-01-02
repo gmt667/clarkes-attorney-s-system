@@ -553,25 +553,28 @@ const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(2
 
 test("website pictures", async () => {
   const s = await as("secretary"), a = anon();
-  const d = { title: "Open day", category: "event", width: "1600", height: "900" };
+  const d = { title: "Open day", description: "Visitors at our office.", category: "event", width: "1600", height: "900" };
   for (const who of ["lawyer", "accounts", "partner"]) assert.equal((await (await as(who)).upload("/website", d, { data: JPG, name: "a.jpg" })).status, 403, who);
   assert.equal((await a.upload("/website", d, { data: JPG, name: "a.jpg" })).status, 401);
   const fake = await s.upload("/website", d, { data: Buffer.from("<script>alert(1)</script>"), name: "a.jpg" });
   assert.deepEqual([fake.status, Object.keys(fake.body.errors)], [400, ["file"]]);
   const { id } = (await s.upload("/website", d, { data: JPG, name: "a.jpg" })).body;
+  assert.equal((await a.get("/public/gallery")).body.pictures[0].description, "Visitors at our office.");
+  const bare = await s.upload("/website", { title: "Open day", category: "event" }, { data: JPG, name: "a.jpg" });
+  assert.deepEqual([bare.status, Object.keys(bare.body.errors)], [400, ["description"]]);
   const list = await a.get("/public/gallery").set("Origin", "https://clarkesattorneys.mw");
   assert.equal(list.headers["access-control-allow-origin"], "https://clarkesattorneys.mw");
-  assert.deepEqual(list.body.pictures, [{ id, title: "Open day", category: "Firm Event", orientation: "landscape", image: list.body.pictures[0].image }]);
+  assert.deepEqual(list.body.pictures, [{ id, title: "Open day", description: "Visitors at our office.", category: "Firm Event", orientation: "landscape", image: list.body.pictures[0].image }]);
   const before = list.body.pictures[0].image;
   assert.ok(before.startsWith(`/api/public/gallery/${id}?v=`));
   const file = await a.get(`/public/gallery/${id}`);
   assert.deepEqual([file.status, file.headers["content-type"], file.body.length], [200, "image/jpeg", JPG.length]);
   // Changing the words keeps the picture; a new picture gets a new address.
   const now = async () => (await a.get("/public/gallery")).body.pictures[0];
-  assert.equal((await h(await as("lawyer"), "put", `/website/${id}`).field("title", "No").field("category", "event")).status, 403);
-  assert.equal((await h(s, "put", `/website/${id}`).field("title", "Law Week").field("category", "notice")).status, 200);
+  assert.equal((await h(await as("lawyer"), "put", `/website/${id}`).field("title", "No").field("category", "event").field("description", "x")).status, 403);
+  assert.equal((await h(s, "put", `/website/${id}`).field("title", "Law Week").field("category", "notice").field("description", "Our week of talks.")).status, 200);
   assert.deepEqual([(await now()).title, (await now()).category, (await now()).image], ["Law Week", "Firm Notice", before]);
-  await h(s, "put", `/website/${id}`).field("title", "Law Week").field("category", "notice").field("width", "600").field("height", "900").attach("file", Buffer.concat([JPG, JPG]), "b.jpg");
+  await h(s, "put", `/website/${id}`).field("title", "Law Week").field("category", "notice").field("description", "Our week of talks.").field("width", "600").field("height", "900").attach("file", Buffer.concat([JPG, JPG]), "b.jpg");
   assert.equal((await now()).orientation, "portrait");
   assert.notEqual((await now()).image, before);
   assert.equal((await a.get(`/public/gallery/${id}`)).body.length, JPG.length * 2);
@@ -1027,7 +1030,7 @@ test("large uploads can be sent in pieces", async () => {
   // A picture larger than the server accepts in one go
   const picture = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(300_000, 7)]);
   const form = Buffer.concat([
-    Buffer.from('--XX\r\nContent-Disposition: form-data; name="title"\r\n\r\nBig poster\r\n--XX\r\nContent-Disposition: form-data; name="category"\r\n\r\n'),
+    Buffer.from('--XX\r\nContent-Disposition: form-data; name="title"\r\n\r\nBig poster\r\n--XX\r\nContent-Disposition: form-data; name="description"\r\n\r\nA large poster.\r\n--XX\r\nContent-Disposition: form-data; name="category"\r\n\r\n'),
     Buffer.from(PICTURE_KINDS[0][0]),
     Buffer.from('\r\n--XX\r\nContent-Disposition: form-data; name="file"; filename="p.jpg"\r\nContent-Type: image/jpeg\r\n\r\n'),
     picture, Buffer.from("\r\n--XX--\r\n")]);

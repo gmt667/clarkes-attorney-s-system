@@ -78,10 +78,11 @@ export default function Posters() {
     setAsking(false);
     const f = await make(), data = new FormData();
     data.append("title", [v.heading, v.name].filter(Boolean).join(" ").trim().slice(0, 120) || "Poster");
+    data.append("description", (v.description || "").trim());
     data.append("category", TEMPLATES[v.template].kind);
     data.append("width", canvas.current.width); data.append("height", canvas.current.height); data.append("file", f);
     await api("/website", { method: "POST", form: data });
-    setDone("Posted. It is now at the top of the gallery on the website.");
+    setDone("Posted. It is now on the home page and at the top of the gallery.");
   });
 
   const now = palette(v);
@@ -125,10 +126,11 @@ export default function Posters() {
           {(form.errors?.file || form.errors?._) && <p className="msg error" role="alert">{form.errors.file || form.errors._}</p>}
           {done && <p className="msg success" role="status">{done} <a href="https://clarkesattorneys.mw/gallery/" target="_blank" rel="noreferrer">See it on the website</a></p>}
           {unfinished && <p className="msg info">Replace the sample words first, such as “Name here”.</p>}
+          <Fields values={v} set={form.set} errors={form.errors} spec={[{ name: "description", label: "Description", type: "textarea", required: true, wide: true, help: "Needed to post. It shows under the poster on the home page and in the gallery." }]} />
           {asking ? <div className="msg info" role="alert"><p>Everyone will see this poster on the public website. Post it now?</p>
             <div className="acts"><button className="btn" type="button" onClick={post} disabled={form.busy}>Yes, post it</button><button className="btn quiet" type="button" onClick={() => setAsking(false)}>Cancel</button></div></div>
             : <div className="acts">
-              <button className="btn" type="button" disabled={!logo || unfinished || form.busy} onClick={() => { setDone(null); setAsking(true); }}>{form.busy ? "Posting…" : "Post to the website"}</button>
+              <button className="btn" type="button" disabled={!logo || unfinished || !v.description?.trim() || form.busy} onClick={() => { setDone(null); setAsking(true); }}>{form.busy ? "Posting…" : "Post to the website"}</button>
               {!inPhoneApp() && <button className="btn quiet" type="button" disabled={!logo || unfinished} onClick={download}>Download</button>}
               {canShare && <button className="btn quiet" type="button" disabled={!logo || unfinished} onClick={share}>Share</button>}
             </div>}

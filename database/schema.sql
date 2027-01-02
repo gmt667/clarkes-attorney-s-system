@@ -263,6 +263,8 @@ CREATE TABLE IF NOT EXISTS site_pictures (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE site_pictures ADD COLUMN IF NOT EXISTS description varchar(500) NOT NULL DEFAULT '';
+
 -- Roles added later: intern, process server and logistics.
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
 -- There is no Accounts role any more: the administrator does that work. An old Accounts sign-in is suspended, not
